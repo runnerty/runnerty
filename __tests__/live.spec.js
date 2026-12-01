@@ -381,7 +381,8 @@ describe('live: shutdown', () => {
     child.kill('SIGTERM');
     // Still alive: the chain (sleep 5) is running.
     expect(await Promise.race([child.exited, sleep(1500).then(() => 'alive')])).toBe('alive');
-    expect(output).toMatch(/There are chains running at this time \(LONG\)/);
+    // The scheduled chains of the plan may be running too: LONG only has to be among them.
+    expect(output).toMatch(/There are chains running at this time \([^)]*\bLONG\b[^)]*\)/);
 
     child.kill('SIGTERM');
     const result = await Promise.race([child.exited, sleep(2000).then(() => 'timeout')]);
