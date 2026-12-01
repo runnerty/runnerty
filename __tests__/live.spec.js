@@ -374,9 +374,17 @@ describe('live: processes', () => {
 });
 
 describe('live: shutdown', () => {
-  test('SIGTERM stops Runnerty with exit code 0', async () => {
+  test('SIGTERM waits for the running chains, and a second signal forces the exit', async () => {
+    await api('POST', '/chain/forceStart/LONG', { body: {} });
+    await waitForChain('LONG', c => c.status === 'running');
+
     child.kill('SIGTERM');
-    const result = await Promise.race([child.exited, sleep(10000).then(() => 'timeout')]);
+    // Still alive: the chain (sleep 5) is running.
+    expect(await Promise.race([child.exited, sleep(1500).then(() => 'alive')])).toBe('alive');
+    expect(output).toMatch(/There are chains running at this time \(LONG\)/);
+
+    child.kill('SIGTERM');
+    const result = await Promise.race([child.exited, sleep(2000).then(() => 'timeout')]);
     expect(result).toEqual({ code: 0, signal: null });
   });
 });

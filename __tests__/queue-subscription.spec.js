@@ -26,4 +26,16 @@ describe('queue subscription', () => {
     expect(started).toEqual(['FAILS', 'NEXT']);
     expect(runtime.processQueues.q1_RUN).toEqual({});
   });
+
+  test('a chain queued while runnerty was starting is not lost when the queues are loaded', async () => {
+    const started = [];
+    runtime.plan = { chains: [], startChain: async chainId => started.push(chainId) };
+    // A trigger fired before the queues were ready:
+    runtime.processQueues = { zero: [{ chainId: 'EARLY', uId: 'EARLY_main', queue: 'zero', priority: 0 }] };
+
+    require('../lib/queues.js').init();
+    await sleep(50);
+
+    expect(started).toEqual(['EARLY']);
+  });
 });
