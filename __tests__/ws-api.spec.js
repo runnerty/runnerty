@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const runtime = require('../lib/classes/runtime');
 const defaults = require('../lib/config/defaults.json');
 const { pick } = require('../lib/utils.js');
-const { createApp, normalizeBasePath, normalizeTrustProxy } = require('../ws-api/ws-api.js');
+const { createApp, normalizeBasePath, normalizeTrustProxy, urlForLog } = require('../ws-api/ws-api.js');
 
 function makeFakePlan() {
   const calls = [];
@@ -584,6 +584,56 @@ describe('API - continueChain', () => {
       expect(api.startProcesses).toHaveBeenCalledTimes(2);
     } finally {
       await api.close();
+    }
+  });
+});
+
+describe('API - secrets in logs and config', () => {
+  test('tokens and api keys in the URL are never logged', () => {
+    expect(urlForLog('/chains?token=abc.def.ghi')).toBe('/chains?token=[REDACTED]');
+    expect(urlForLog('/x?a=1&token=t&b=2')).toBe('/x?a=1&token=[REDACTED]&b=2');
+    expect(urlForLog('/x?API_KEY=k')).toBe('/x?API_KEY=[REDACTED]');
+    expect(urlForLog('/chains')).toBe('/chains');
+  });
+
+  test('the request log does not contain the token', async () => {
+    const lines = [];
+    const write = jest.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      lines.push(String(chunk));
+      return true;
+    });
+    let api;
+    try {
+      api = await startApi({ log_display_level: 'tiny' });
+      const token = await api.login();
+      await api.request('GET', `/chains?token=${token}`);
+    } finally {
+      write.mockRestore();
+      if (api) await api.close();
+    }
+    const log = lines.join('');
+    expect(log).toContain('/chains?token=[REDACTED]');
+    expect(log).not.toMatch(/token=ey/);
+  });
+
+  test('plain text passwords are reported on startup', () => {
+    const logger = require('../lib/logger.js');
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      createApp({
+        ...defaults.general.api,
+        secret: 's',
+        users: [
+          { user: 'legacy', password: 'plain' },
+          { user: 'admin', password: 'scrypt:YWJjZGVmZ2hpamtsbW5vcA==:YWJjZGVmZ2hpamtsbW5vcA==' }
+        ]
+      });
+      const messages = warn.mock.calls.map(([msg]) => String(msg)).filter(msg => msg.includes('plain text'));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('legacy');
+      expect(messages[0]).not.toContain('admin');
+    } finally {
+      warn.mockRestore();
     }
   });
 });

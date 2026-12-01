@@ -102,6 +102,11 @@ function applyTrustProxy(app, configured) {
   return true;
 }
 
+// The token may come in the URL (?token=): it is never written to the request log.
+function urlForLog(url) {
+  return String(url).replace(/([?&](?:token|api_key)=)[^&#]*/gi, '$1[REDACTED]');
+}
+
 function requestUser(req) {
   return req.auth?.user;
 }
@@ -116,6 +121,13 @@ function createApp(apiConfig) {
   const basePath = normalizeBasePath(apiConfig.basePath);
   const secret = resolveSecret(apiConfig);
   const users = apiConfig.users || [];
+  const plainPasswordUsers = users.filter(u => !isPasswordHash(u.password)).map(u => u.user);
+  if (plainPasswordUsers.length) {
+    logger.warn(
+      `API: users with a plain text password (${plainPasswordUsers.join(', ')}). ` +
+        'Store a hash instead: generate it with "runnerty hash-password".'
+    );
+  }
   const loginLimiter = loginLimiterFromConfig(apiConfig);
   // Prepared in advance so the first login does not take longer:
   if (users.some(u => isPasswordHash(u.password))) getDummyHash();
@@ -151,6 +163,7 @@ function createApp(apiConfig) {
 
   // = LOG ==========================================
   if (apiConfig.log_display_level && apiConfig.log_display_level !== 'silent') {
+    morgan.token('url', req => urlForLog(req.originalUrl || req.url));
     app.use(morgan(apiConfig.log_display_level));
   }
 
@@ -616,3 +629,4 @@ module.exports = startApi;
 module.exports.createApp = createApp;
 module.exports.normalizeBasePath = normalizeBasePath;
 module.exports.normalizeTrustProxy = normalizeTrustProxy;
+module.exports.urlForLog = urlForLog;
