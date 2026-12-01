@@ -30,14 +30,8 @@ module.exports = [
       'no-throw-literal': 'error',
       'no-unneeded-ternary': 'error',
       'prefer-const': 'error',
-      'no-unused-vars': ['error', { vars: 'all', args: 'none', caughtErrors: 'none', ignoreRestSiblings: false }],
-      // Technical debt kept visible as warnings until it is refactored:
-      'no-async-promise-executor': 'warn',
-      'no-prototype-builtins': 'warn',
-      'no-useless-assignment': 'warn',
-      'no-useless-catch': 'warn',
-      'no-useless-escape': 'warn',
-      'preserve-caught-error': 'warn'
+      'no-use-before-define': ['error', { functions: false, classes: false, variables: true }],
+      'no-unused-vars': ['error', { vars: 'all', args: 'none', caughtErrors: 'none', ignoreRestSiblings: false }]
     }
   },
   {

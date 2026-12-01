@@ -106,3 +106,71 @@ describe('Process end/error options', () => {
     expect(proc.status).toBe('error');
   });
 });
+
+describe('Process.start', () => {
+  function makeProcess(exec) {
+    const proc = new Process({ id: 'P', name: 'P', exec, chain: { uId: 'C_main', custom_values: {} } });
+    jest.spyOn(proc, 'notificate').mockResolvedValue();
+    jest.spyOn(proc, 'historicize').mockImplementation(() => {});
+    jest.spyOn(proc, 'error').mockResolvedValue();
+    jest.spyOn(proc, 'end').mockResolvedValue();
+    return proc;
+  }
+
+  function withExecutor(type, execMain) {
+    const previous = runtime.executors;
+    runtime.executors = {
+      [type]: class {
+        async init() {
+          return { execMain, killMain: () => {} };
+        }
+      }
+    };
+    return () => (runtime.executors = previous);
+  }
+
+  test('a process without executor (dummy) ends', async () => {
+    const proc = makeProcess({});
+    await expect(proc.start()).resolves.toBeUndefined();
+    expect(proc.end).toHaveBeenCalled();
+  });
+
+  test('an unknown executor type rejects with a message and marks the process as errored', async () => {
+    const proc = makeProcess({ id: 'shell_default' });
+    jest.spyOn(proc, 'loadExecutorConfig').mockResolvedValue({ type: 'missing-type' });
+    await expect(proc.start()).rejects.toBe('Executor shell_default type is not valid');
+    expect(proc.error).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failure before the execution rejects instead of hanging', async () => {
+    const proc = makeProcess({ id: 'shell_default' });
+    proc.notificate.mockRejectedValue(new Error('notifier down'));
+    await expect(proc.start()).rejects.toThrow('notifier down');
+  });
+
+  test('the executor settles the execution (the start does not call error() again)', async () => {
+    const restore = withExecutor('fake', (resolve, reject) => reject('exit code 3'));
+    try {
+      const proc = makeProcess({ id: 'shell_default' });
+      jest.spyOn(proc, 'loadExecutorConfig').mockResolvedValue({ type: 'fake' });
+      await expect(proc.start()).rejects.toBe('exit code 3');
+      expect(proc.error).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+
+  test('a synchronous error in the executor is reported as an executor error', async () => {
+    const restore = withExecutor('fake', () => {
+      throw new Error('cannot spawn');
+    });
+    try {
+      const proc = makeProcess({ id: 'shell_default' });
+      jest.spyOn(proc, 'loadExecutorConfig').mockResolvedValue({ type: 'fake' });
+      await expect(proc.start()).rejects.toBe('Executor shell_default: Error: cannot spawn');
+      expect(proc.error).toHaveBeenCalledTimes(1);
+    } finally {
+      restore();
+    }
+  });
+});

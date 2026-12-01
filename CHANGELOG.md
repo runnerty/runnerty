@@ -36,6 +36,8 @@
 - **runnerty.io:** each reconnection started a new health check loop.
 - **process:** `SIGTERM` is now handled like `SIGINT` (waits for running chains; a second signal forces the exit).
 - **logs:** several debug/error messages were logged character by character.
+- **core:** a process whose `on_start` notification (or any step before the executor) failed never settled, leaving its chain running forever.
+- **plan:** an invalid plan file reported `[object Object]` instead of the validation error.
 
 ### Removed
 
@@ -44,6 +46,7 @@
 ### Maintenance
 
 - **lint:** ESLint migrated to flat config (`eslint.config.js`). Babel parser removed.
+- **lint:** technical debt cleaned up and the ESLint recommended rules enforced as errors (no warnings left): `Object.hasOwn`, no rethrowing `try/catch`, errors keep their `cause`, no `async` promise executors.
 - **ci:** workflow runs on `main` with Node 22 and 24.
 - **engines:** Node `>=22.13.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+, and the updated ones load ES modules with `require()`).
 - **dependencies:** minor/patch updates (axios 1.21, express 4.22, ajv 8.20, helmet 8.3, lodash 4.18, morgan 1.12, socket.io-client 4.8.4, winston 3.19, among others).

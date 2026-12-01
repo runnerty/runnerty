@@ -3,13 +3,13 @@ jest.setTimeout(80000);
 
 function flatOutput(output) {
   return output
-    .replace(/(\r\n\t|\n|\r\t|\ )/gm, '')
+    .replace(/(\r\n\t|\n|\r\t| )/gm, '')
     .replace('/bin/sh:1:', '/bin/sh:')
     .replace('Permissiondenied', 'commandnotfound')
     .replace(':missingargumentafter‘/’', '');
 }
 function flatSuccessOutput(successOutput) {
-  return successOutput.replace(/(\r\n\t|\n|\r\t|\ )/gm, '').replace(':missingargumentafter‘/’', '');
+  return successOutput.replace(/(\r\n\t|\n|\r\t| )/gm, '').replace(':missingargumentafter‘/’', '');
 }
 
 describe('Queues', () => {
