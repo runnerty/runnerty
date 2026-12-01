@@ -133,3 +133,31 @@ describe('LoginLimiter (review fixes)', () => {
     expect(limiter.entries.size).toBeLessThanOrEqual(1000);
   });
 });
+
+describe('scrypt concurrency', () => {
+  test('a burst of checks never runs more than the limit at the same time', async () => {
+    const { MAX_CONCURRENT_SCRYPT } = require('../lib/password.js');
+    const hash = await hashPassword('pw');
+    const original = crypto.scrypt;
+    let running = 0;
+    let maxRunning = 0;
+    const scrypt = jest.spyOn(crypto, 'scrypt').mockImplementation((...args) => {
+      const callback = args[args.length - 1];
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      original(...args.slice(0, -1), (err, key) => {
+        running--;
+        callback(err, key);
+      });
+    });
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 12 }, (_, i) => verifyPassword(i === 5 ? 'pw' : 'no', hash))
+      );
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(maxRunning).toBe(MAX_CONCURRENT_SCRYPT);
+    } finally {
+      scrypt.mockRestore();
+    }
+  });
+});
