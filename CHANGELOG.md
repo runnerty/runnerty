@@ -1,5 +1,29 @@
 # Runnerty ChangeLog
 
+# Unreleased
+
+### Security
+
+- **api:** requests with an invalid body (e.g. malformed JSON) could skip the JWT check and reach the routes. Authentication is now checked before parsing the body and errors never fall through to the routes.
+- **api:** the placeholder secret `YOUR_SECRET` is no longer accepted. If `general.api.secret` is not set, a random secret is generated on startup (tokens are not valid after a restart).
+- **api:** `token_expiration_time` (seconds) is now applied to the issued tokens.
+- **api:** credentials are compared in constant time.
+- **api:** errors are returned as JSON without stack traces.
+
+### Bug Fixes
+
+- **api:** `POST /auth` and `GET /health` only worked without a token when `basePath` was `/runnerty`. They now follow the configured `basePath`.
+- **api:** `GET /process/:chainId/:uniqueId/:processId` always failed with 500.
+- **api:** unknown chains returned `200 {}` instead of `404` in `GET /chain` and `GET /processes`.
+- **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
+- **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
+- **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
+
+### Maintenance
+
+- **lint:** ESLint migrated to flat config (`eslint.config.js`). Babel parser removed.
+- **ci:** workflow runs on `main` with Node 22 and 24.
+
 # [3.5.0](08/10/2024)
 
 ### Features

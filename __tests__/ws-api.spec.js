@@ -1,0 +1,278 @@
+'use strict';
+
+const http = require('http');
+const jwt = require('jsonwebtoken');
+const runtime = require('../lib/classes/runtime');
+const defaults = require('../lib/config/defaults.json');
+const { pick } = require('../lib/utils.js');
+const { createApp, normalizeBasePath } = require('../ws-api/ws-api.js');
+
+function makeFakePlan() {
+  const calls = [];
+  const proc = {
+    id: 'P1',
+    name: 'Process 1',
+    status: 'end',
+    retries: 0,
+    internalField: 'must-not-be-exposed',
+    isErrored: () => false,
+    isEnded: () => true,
+    isRunning: () => false
+  };
+  const chain = {
+    id: 'C1',
+    uId: 'C1_main',
+    name: 'Chain 1',
+    status: 'running',
+    internalField: 'must-not-be-exposed',
+    processes: [proc],
+    getProcessById: id => (id === 'P1' ? proc : undefined)
+  };
+  const plan = {
+    getAllChains: _pick => [pick(chain, _pick)],
+    getChainsByStatus: (status, _pick) => (status === chain.status ? [pick(chain, _pick)] : []),
+    getChainById: (chainId, uniqueId) => (chainId === 'C1' && uniqueId === 'C1_main' ? chain : undefined),
+    forceQueueChain: (...args) => calls.push(['forceQueueChain', ...args]),
+    stopChain: (chainId, uniqueId) => {
+      if (chainId !== 'C1') throw new Error(`Chain not found: ID ${chainId}`);
+      calls.push(['stopChain', chainId, uniqueId]);
+    }
+  };
+  return { plan, calls };
+}
+
+async function startApi(apiOverrides = {}) {
+  const { plan, calls } = makeFakePlan();
+  runtime.plan = plan;
+  const apiConfig = Object.assign(JSON.parse(JSON.stringify(defaults.general.api)), {
+    users: [{ user: 'admin', password: 'pw' }],
+    log_display_level: 'silent'
+  });
+  Object.assign(apiConfig, apiOverrides);
+  const server = createApp(apiConfig).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const { port } = server.address();
+
+  function request(method, path, { token, body, rawBody } = {}) {
+    return new Promise((resolve, reject) => {
+      const headers = {};
+      let payload;
+      if (rawBody !== undefined) {
+        payload = rawBody;
+        headers['Content-Type'] = 'application/json';
+      } else if (body !== undefined) {
+        payload = JSON.stringify(body);
+        headers['Content-Type'] = 'application/json';
+      }
+      if (payload !== undefined) headers['Content-Length'] = Buffer.byteLength(payload);
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const req = http.request({ host: '127.0.0.1', port, method, path, headers }, res => {
+        let data = '';
+        res.on('data', chunk => (data += chunk));
+        res.on('end', () => {
+          let json;
+          try {
+            json = data ? JSON.parse(data) : undefined;
+          } catch (err) {
+            json = undefined;
+          }
+          resolve({ status: res.statusCode, text: data, json });
+        });
+      });
+      req.on('error', reject);
+      if (payload !== undefined) req.write(payload);
+      req.end();
+    });
+  }
+
+  async function login(prefix = '') {
+    const res = await request('POST', `${prefix}/auth`, { body: { user: 'admin', password: 'pw' } });
+    return res.json.token;
+  }
+
+  return {
+    calls,
+    request,
+    login,
+    close: () => new Promise(resolve => server.close(resolve))
+  };
+}
+
+describe('API - authentication (no basePath)', () => {
+  let api;
+  beforeAll(async () => {
+    api = await startApi();
+  });
+  afterAll(() => api.close());
+
+  test('POST /auth with valid credentials returns a token', async () => {
+    const res = await api.request('POST', '/auth', { body: { user: 'admin', password: 'pw' } });
+    expect(res.status).toBe(200);
+    expect(res.json.success).toBe(true);
+    expect(typeof res.json.token).toBe('string');
+  });
+
+  test('POST /auth with a wrong password does not return a token', async () => {
+    const res = await api.request('POST', '/auth', { body: { user: 'admin', password: 'nope' } });
+    expect(res.json.success).toBe(false);
+    expect(res.json.token).toBeUndefined();
+  });
+
+  test('GET /health does not require a token', async () => {
+    const res = await api.request('GET', '/health');
+    expect(res.status).toBe(200);
+  });
+
+  test('GET /chains without token is rejected', async () => {
+    const res = await api.request('GET', '/chains');
+    expect(res.status).toBe(401);
+  });
+
+  test('malformed JSON body without token never reaches the routes', async () => {
+    const read = await api.request('GET', '/chains', { rawBody: '{' });
+    const force = await api.request('POST', '/chain/forceStart/C1', { rawBody: '{' });
+    const stop = await api.request('POST', '/chain/stop/C1/C1_main', { rawBody: '{' });
+
+    expect(read.status).toBe(401);
+    expect(force.status).toBe(401);
+    expect(stop.status).toBe(401);
+    expect(read.text).not.toContain('C1');
+    expect(api.calls).toEqual([]);
+  });
+
+  test('a token signed with the placeholder secret "YOUR_SECRET" is rejected', async () => {
+    const forged = jwt.sign({ user: 'attacker' }, 'YOUR_SECRET');
+    const res = await api.request('GET', '/chains', { token: forged });
+    expect(res.status).toBe(401);
+  });
+
+  test('a valid token gives access', async () => {
+    const token = await api.login();
+    const res = await api.request('GET', '/chains', { token });
+    expect(res.status).toBe(200);
+    expect(res.json[0].id).toBe('C1');
+    expect(res.json[0].internalField).toBeUndefined();
+  });
+
+  test('malformed JSON body with a valid token returns a JSON 400 and does nothing', async () => {
+    const token = await api.login();
+    const res = await api.request('POST', '/chain/forceStart/C1', { token, rawBody: '{' });
+    expect(res.status).toBe(400);
+    expect(res.json).toBeDefined();
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe('API - authentication with basePath', () => {
+  let api;
+  beforeAll(async () => {
+    api = await startApi({ basePath: '/runnerty/' });
+  });
+  afterAll(() => api.close());
+
+  test('POST <basePath>/auth and GET <basePath>/health do not require a token', async () => {
+    const auth = await api.request('POST', '/runnerty/auth', { body: { user: 'admin', password: 'pw' } });
+    const health = await api.request('GET', '/runnerty/health');
+    expect(auth.json.success).toBe(true);
+    expect(health.status).toBe(200);
+  });
+
+  test('other routes under basePath require a token', async () => {
+    const res = await api.request('GET', '/runnerty/chains');
+    expect(res.status).toBe(401);
+
+    const token = await api.login('/runnerty');
+    const ok = await api.request('GET', '/runnerty/chains', { token });
+    expect(ok.status).toBe(200);
+  });
+});
+
+describe('API - secret and token expiration', () => {
+  let api;
+  beforeAll(async () => {
+    api = await startApi({ secret: 'my-real-secret', token_expiration_time: 60 });
+  });
+  afterAll(() => api.close());
+
+  test('tokens expire after token_expiration_time seconds', async () => {
+    const token = await api.login();
+    const decoded = jwt.decode(token);
+    expect(decoded.exp - decoded.iat).toBe(60);
+  });
+
+  test('a token signed with the configured secret is accepted', async () => {
+    const token = jwt.sign({ user: 'external' }, 'my-real-secret');
+    const res = await api.request('GET', '/chains', { token });
+    expect(res.status).toBe(200);
+  });
+
+  test('an expired token is rejected', async () => {
+    const token = jwt.sign({ user: 'admin', exp: Math.floor(Date.now() / 1000) - 10 }, 'my-real-secret');
+    const res = await api.request('GET', '/chains', { token });
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('API - routes', () => {
+  let api;
+  let token;
+  beforeAll(async () => {
+    api = await startApi();
+    token = await api.login();
+  });
+  afterAll(() => api.close());
+
+  test('GET /process/:chainId/:uniqueId/:processId returns the picked process', async () => {
+    const res = await api.request('GET', '/process/C1/C1_main/P1', { token });
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ id: 'P1', name: 'Process 1', status: 'end' });
+    expect(res.json.internalField).toBeUndefined();
+  });
+
+  test('unknown chain returns 404 (JSON, no stack trace)', async () => {
+    const chain = await api.request('GET', '/chain/NOPE/NOPE_main', { token });
+    const processes = await api.request('GET', '/processes/NOPE/NOPE_main', { token });
+    const proc = await api.request('GET', '/process/NOPE/NOPE_main/P1', { token });
+    for (const res of [chain, processes, proc]) {
+      expect(res.status).toBe(404);
+      expect(res.json.message).toContain('NOPE');
+      expect(res.text).not.toContain('<!DOCTYPE');
+    }
+  });
+
+  test('POST /chain/stop of an unknown chain returns a JSON 404', async () => {
+    const res = await api.request('POST', '/chain/stop/NOPE/NOPE_main', { token });
+    expect(res.status).toBe(404);
+    expect(res.json.message).toContain('NOPE');
+  });
+
+  test('body routes default uniqueId to <chainId>_main', async () => {
+    // P1 is ended, so it cannot be killed (423). A 404 would mean the chain was not found.
+    const res = await api.request('POST', '/process/kill', { token, body: { chainId: 'C1', processId: 'P1' } });
+    expect(res.status).toBe(423);
+  });
+
+  test('POST /chain/forceStart queues the chain', async () => {
+    const res = await api.request('POST', '/chain/forceStart/C1', {
+      token,
+      body: { input: [{ a: 1 }], custom_values: { b: 2 }, processId: 'P1' }
+    });
+    expect(res.status).toBe(200);
+    expect(api.calls).toContainEqual(['forceQueueChain', 'C1', 'C1_main', [{ a: 1 }], { b: 2 }, 'P1']);
+  });
+});
+
+describe('normalizeBasePath', () => {
+  test.each([
+    [undefined, ''],
+    ['', ''],
+    ['/', ''],
+    ['/runnerty', '/runnerty'],
+    ['/runnerty/', '/runnerty'],
+    ['runnerty', '/runnerty'],
+    ['/a/b/', '/a/b']
+  ])('%p -> %p', (input, expected) => {
+    expect(normalizeBasePath(input)).toBe(expected);
+  });
+});
