@@ -34,8 +34,10 @@ module.exports = [
       // Technical debt kept visible as warnings until it is refactored:
       'no-async-promise-executor': 'warn',
       'no-prototype-builtins': 'warn',
+      'no-useless-assignment': 'warn',
       'no-useless-catch': 'warn',
-      'no-useless-escape': 'warn'
+      'no-useless-escape': 'warn',
+      'preserve-caught-error': 'warn'
     }
   },
   {

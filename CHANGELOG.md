@@ -47,6 +47,10 @@
 - **ci:** workflow runs on `main` with Node 22 and 24.
 - **engines:** Node `>=22.12.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+).
 - **dependencies:** minor/patch updates (axios 1.21, express 4.22, ajv 8.20, helmet 8.3, lodash 4.18, morgan 1.12, socket.io-client 4.8.4, winston 3.19, among others).
+- **dependencies:** major updates: commander 15, cron-parser 5, node-ical 0.27, better-ajv-errors 3, dotenv 18, npm-package-arg 13; dev: jest 30, eslint 10.
+- **dependencies:** removed `colors` (pinned to 1.4.0 after the sabotaged 1.4.1), `chalk` and `boxen`: the CLI uses Node's `util.styleText`, which also disables colors when the output is not a terminal.
+- **cli:** the legacy multi-letter short flags (`-fp`, `-fd`, `-fpd`, `-en`, `-sg`, `-ws`) keep working, although commander no longer supports them: they are translated to their long option. The help now shows the long options.
+- **cli:** the Node version check runs synchronously before anything else and exits with code 1.
 - **package:** only `index.js`, `lib/`, `ws-api/` and the docs are published (test logs and repository config were included). Removed the non-existent `bin` directory and unused dev dependencies.
 
 # [3.5.0](08/10/2024)

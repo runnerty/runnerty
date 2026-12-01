@@ -44,6 +44,12 @@ beforeAll(() => {
           id: 'FAIL_CHAIN',
           name: 'FAIL_CHAIN',
           processes: [{ id: 'FAIL', name: 'FAIL', exec: { id: 'shell_default', command: 'exit 3' } }]
+        },
+        {
+          id: 'NS_CHAIN',
+          name: 'NS_CHAIN',
+          namespace: 'reports',
+          processes: [{ id: 'NS', name: 'NS', exec: { id: 'shell_default', command: 'printf ns' } }]
         }
       ]
     })
@@ -81,5 +87,42 @@ describe('CLI exit codes', () => {
     expect(res.signal).toBeNull();
     expect(res.status).toBe(1);
     expect(res.output).toContain('UNKNOWN');
+  });
+});
+
+describe('CLI options', () => {
+  test('-n loads only the chains of the namespace', () => {
+    const ok = runnerty(['-c', configPath, '-p', planPath, '-n', 'reports', '-f', 'NS_CHAIN', '--end']);
+    const outside = runnerty(['-c', configPath, '-p', planPath, '-n', 'reports', '-f', 'OK_CHAIN', '--end']);
+    expect(ok.status).toBe(0);
+    expect(outside.status).toBe(1);
+    expect(outside.output).toContain('OK_CHAIN has not been found');
+  });
+
+  test('-en (legacy short flag) excludes the chains of the namespace', () => {
+    const res = runnerty(['-c', configPath, '-p', planPath, '-en', 'reports', '-f', 'NS_CHAIN', '--end']);
+    expect(res.status).toBe(1);
+    expect(res.output).toContain('NS_CHAIN has not been found');
+  });
+
+  test('--exclude_namespace excludes the chains of the namespace', () => {
+    const res = runnerty([
+      '-c',
+      configPath,
+      '-p',
+      planPath,
+      '--exclude_namespace',
+      'reports',
+      '-f',
+      'OK_CHAIN',
+      '--end'
+    ]);
+    expect(res.status).toBe(0);
+  });
+
+  test('-v prints the version', () => {
+    const res = runnerty(['-v']);
+    expect(res.status).toBe(0);
+    expect(res.output).toContain(require('../package.json').version);
   });
 });

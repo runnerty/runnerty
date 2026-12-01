@@ -125,3 +125,27 @@ describe('calendars', () => {
     }
   });
 });
+
+describe('consoleAjvErrors function', () => {
+  it('prints a readable description of the validation errors', () => {
+    const Ajv = require('ajv').default;
+    const ajv = new Ajv({ allErrors: true });
+    const schema = {
+      type: 'object',
+      properties: { port: { type: 'number' } },
+      required: ['port']
+    };
+    const data = { port: 'not-a-number' };
+    ajv.validate(schema, data);
+
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      utils.consoleAjvErrors(schema, data, ajv.errors);
+      const output = log.mock.calls.map(args => args.join(' ')).join('\n');
+      expect(output).toContain('port');
+      expect(output).toContain('number');
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
