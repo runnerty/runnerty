@@ -1,5 +1,14 @@
 # Runnerty ChangeLog
 
+# [3.6.1](01/12/2026)
+
+### Bug Fixes
+
+- **process:** `SIGINT` and `SIGTERM` did not wait for the running chains: runnerty exited at once. A dependency sends the signal again to the process as soon as it receives it, and that echo was taken as the second signal (the one that forces the exit). A signal that arrives less than 500 ms after the previous one is now ignored, so the first one waits for the running chains and a second one still forces the exit.
+- **queues:** a chain queued while runnerty was starting (a trigger fired before the queues were ready) was lost. It now runs as soon as the queues are loaded.
+
+<a name="3.6.1"></a>
+
 # [3.6.0](01/12/2026)
 
 ### Upgrade notes
