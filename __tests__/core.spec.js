@@ -48,6 +48,20 @@ describe('Core (in-process plan)', () => {
     expect(chain.custom_values).toEqual({ KV: 'DEFAULT' });
   });
 
+  test('the input and the custom values of an execution never come from the previous one', async () => {
+    const chain = getChain('INPUT_CV');
+    const output = () => chain.processes[0].msg_output;
+
+    await runtime.plan.startChain('INPUT_CV', 'INPUT_CV_main', [], { TAG: 'FIRST' });
+    expect(output()).toBe('FIRST');
+
+    await runtime.plan.startChain('INPUT_CV', 'INPUT_CV_main', [], undefined);
+    expect(output()).toBe('BASE');
+
+    await runtime.plan.startChain('INPUT_CV', 'INPUT_CV_main', [], { TAG: 'THIRD' });
+    expect(output()).toBe('THIRD');
+  });
+
   test('a running chain keeps its input when another chain ends', async () => {
     const chainB = getChain('INPUT_B');
     const runB = runtime.plan.startChain('INPUT_B', 'INPUT_B_main', [{ f: 'REAL' }]);

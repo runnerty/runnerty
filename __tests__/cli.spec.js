@@ -47,6 +47,20 @@ beforeAll(() => {
           processes: [{ id: 'FAIL', name: 'FAIL', exec: { id: 'shell_default', command: 'exit 3' } }]
         },
         {
+          id: 'PARALLEL',
+          name: 'PARALLEL',
+          iterable: 'parallel',
+          input: [{ CMD: 'CMD' }],
+          processes: [{ id: 'P', name: 'P', exec: { id: 'shell_default', command: '@GV(CMD)' } }]
+        },
+        {
+          id: 'SERIE',
+          name: 'SERIE',
+          iterable: 'serie',
+          input: [{ CMD: 'CMD' }],
+          processes: [{ id: 'P', name: 'P', exec: { id: 'shell_default', command: '@GV(CMD)' } }]
+        },
+        {
           id: 'NS_CHAIN',
           name: 'NS_CHAIN',
           namespace: 'reports',
@@ -88,6 +102,35 @@ describe('CLI exit codes', () => {
     expect(res.signal).toBeNull();
     expect(res.status).toBe(1);
     expect(res.output).toContain('UNKNOWN');
+  });
+});
+
+describe('CLI --end with iterable chains', () => {
+  const forced = (chainId, commands) =>
+    runnerty([
+      '-c',
+      configPath,
+      '-p',
+      planPath,
+      '-f',
+      chainId,
+      '--input_values',
+      JSON.stringify(commands.map(CMD => ({ CMD }))),
+      '--end'
+    ]);
+
+  test.each(['PARALLEL', 'SERIE'])('%s: waits for every iteration and exits 1 if a later one fails', chainId => {
+    const started = Date.now();
+    const res = forced(chainId, ['true', 'sleep 1 && false']);
+    expect(res.status).toBe(1);
+    expect(Date.now() - started).toBeGreaterThan(1000);
+  });
+
+  test.each(['PARALLEL', 'SERIE'])('%s: exits 0 when every iteration ends', chainId => {
+    const started = Date.now();
+    const res = forced(chainId, ['true', 'sleep 1 && true']);
+    expect(res.status).toBe(0);
+    expect(Date.now() - started).toBeGreaterThan(1000);
   });
 });
 

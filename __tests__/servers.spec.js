@@ -161,3 +161,43 @@ describe('trigger servers config validation', () => {
     }
   });
 });
+
+describe('TLS configuration', () => {
+  afterEach(closeServers);
+
+  function isListening(port) {
+    return new Promise(resolve => {
+      const socket = net.connect(port, '127.0.0.1');
+      socket.once('connect', () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once('error', () => resolve(false));
+    });
+  }
+
+  test('a trigger server with ssl but without key or cert is rejected and no port is opened', async () => {
+    const plainPort = await freePort();
+    const tlsPort = await freePort();
+    runtime.servers = {};
+    runtime.config = {
+      general: {
+        servers: [
+          { id: 'plain', port: plainPort, endpoint: '/plain' },
+          { id: 'tls', port: tlsPort, endpoint: '/tls', ssl: true, cert: '/tmp/cert.pem' }
+        ]
+      }
+    };
+    await expect(utils.loadServers()).rejects.toThrow('server tls: ssl is enabled but key, cert and port are required');
+    expect(await isListening(tlsPort)).toBe(false);
+    expect(await isListening(plainPort)).toBe(false);
+  });
+
+  test('the API with ssl but without key or cert is not started', async () => {
+    const startApi = require('../ws-api/ws-api.js');
+    const port = await freePort();
+    runtime.config = { general: { api: { port, ssl: true, users: [{ user: 'a', password: 'b' }] } } };
+    expect(() => startApi()).toThrow('general.api.ssl is enabled but key, cert and port are required');
+    expect(await isListening(port)).toBe(false);
+  });
+});

@@ -124,6 +124,28 @@
           }
         }
       ]
+    },
+    {
+      "id": "INPUT_CV",
+      "name": "Input that uses a custom value",
+      "custom_values": {
+        "TAG": "BASE"
+      },
+      "input": [
+        {
+          "FROM_INPUT": "@GV(TAG)"
+        }
+      ],
+      "processes": [
+        {
+          "id": "P",
+          "name": "P",
+          "exec": {
+            "id": "shell_default",
+            "command": "printf @GV(FROM_INPUT)"
+          }
+        }
+      ]
     }
   ]
 }

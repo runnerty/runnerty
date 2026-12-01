@@ -567,6 +567,11 @@ function startApi() {
   let server;
   let port;
 
+  // A configuration that asks for TLS must never fall back to plain HTTP:
+  if (apiConfig.ssl && !(apiConfig.key && apiConfig.cert && apiConfig.port)) {
+    throw new Error('API: general.api.ssl is enabled but key, cert and port are required. The API is not started.');
+  }
+
   if (apiConfig.ssl && apiConfig.key && apiConfig.cert && apiConfig.port) {
     server = https.createServer(
       {
