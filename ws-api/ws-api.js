@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const runtime = require('../lib/classes/runtime');
 const logger = require('../lib/logger.js');
 const pick = require('../lib/utils.js').pick;
-const { verifyPassword, isPasswordHash, hashPassword, safeEqual } = require('../lib/password.js');
+const { authenticate, isPasswordHash, getDummyHash } = require('../lib/password.js');
 const LoginLimiter = require('../lib/login-limiter.js');
 const ms = require('ms');
 const stringify = require('json-stringify-safe');
@@ -43,7 +43,12 @@ function resolveSecret(apiConfig) {
 }
 
 function loginLimiterFromConfig(apiConfig) {
-  const maxAttempts = apiConfig.login_max_attempts ?? 5;
+  // Values may come as strings from interpolated config (@ENV...):
+  let maxAttempts = Number(apiConfig.login_max_attempts ?? 5);
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 0) {
+    logger.warn(`API: invalid general.api.login_max_attempts (${apiConfig.login_max_attempts}), using 5.`);
+    maxAttempts = 5;
+  }
   let blockTimeMs = ms('15m');
   if (apiConfig.login_block_time !== undefined) {
     const parsed =
@@ -64,8 +69,22 @@ function loginLimiterFromConfig(apiConfig) {
  * so req.ip (login attempts limit, logs) is the client IP and not the proxy IP.
  * Accepts true, a number of hops, IPs/subnets ('10.0.0.1', '10.0.0.0/8') or names ('loopback', 'uniquelocal').
  */
-function applyTrustProxy(app, trustProxy) {
-  if (trustProxy === undefined || trustProxy === false) return;
+/**
+ * Values may come as strings from interpolated config (e.g. "@ENV(TRUST_PROXY)" -> "1"): "true"/"false" and numbers
+ * are converted, other strings are IPs, subnets or names.
+ */
+function normalizeTrustProxy(trustProxy) {
+  if (typeof trustProxy !== 'string') return trustProxy;
+  const value = trustProxy.trim();
+  if (value === '' || value === 'false') return false;
+  if (value === 'true') return true;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value;
+}
+
+function applyTrustProxy(app, configured) {
+  const trustProxy = normalizeTrustProxy(configured);
+  if (trustProxy === undefined || trustProxy === false) return false;
   try {
     app.set('trust proxy', trustProxy);
   } catch (err) {
@@ -79,6 +98,7 @@ function applyTrustProxy(app, trustProxy) {
         'clients can reach the API directly.'
     );
   }
+  return true;
 }
 
 function requestUser(req) {
@@ -96,11 +116,26 @@ function createApp(apiConfig) {
   const secret = resolveSecret(apiConfig);
   const users = apiConfig.users || [];
   const loginLimiter = loginLimiterFromConfig(apiConfig);
-  // With hashed passwords, unknown users also pay the cost of a hash check (no user enumeration by timing):
-  const dummyHash = users.some(u => isPasswordHash(u.password)) ? hashPassword(crypto.randomUUID()) : null;
+  // Prepared in advance so the first login does not take longer:
+  if (users.some(u => isPasswordHash(u.password))) getDummyHash();
 
   app.disable('x-powered-by');
-  applyTrustProxy(app, apiConfig.trust_proxy);
+  const trustProxy = applyTrustProxy(app, apiConfig.trust_proxy);
+  if (!trustProxy) {
+    // A proxy in front of the API without trust_proxy: every client has the proxy IP and the failed login limit
+    // is shared by all of them (anyone could block a user). Warn once.
+    let warned = false;
+    app.use((req, res, next) => {
+      if (!warned && req.headers['x-forwarded-for']) {
+        warned = true;
+        logger.warn(
+          'API: requests with X-Forwarded-For but general.api.trust_proxy is not set: the client IP is the proxy IP ' +
+            'and the failed login limit is shared by all the clients. Set trust_proxy (e.g. 1).'
+        );
+      }
+      next();
+    });
+  }
 
   app.use((req, res, next) => {
     res.header('Content-Type', 'application/json');
@@ -140,6 +175,8 @@ function createApp(apiConfig) {
   );
 
   // = BODY =========================================
+  // Small body for the login (the default limit_req is 20mb):
+  app.use(`${basePath}/auth`, express.json({ limit: '10kb' }), express.urlencoded({ extended: true, limit: '10kb' }));
   app.use(
     express.urlencoded({
       extended: true
@@ -199,17 +236,7 @@ function createApp(apiConfig) {
         });
       }
 
-      // Every user name is compared (no short-circuit) so the response time does not depend on the matching user.
-      let account;
-      for (const up of users) {
-        if (safeEqual(up.user, user) && !account) account = up;
-      }
-      let granted = false;
-      if (account) {
-        granted = await verifyPassword(password, account.password);
-      } else if (dummyHash) {
-        await verifyPassword(String(password), await dummyHash);
-      }
+      const granted = await authenticate(users, user, password);
 
       if (!granted) {
         loginLimiter.fail(limiterKey);
@@ -409,7 +436,8 @@ function createApp(apiConfig) {
     const chainId = body.chainId;
     const uniqueId = body.uniqueId || chainId + '_main';
     const processId = body.processId;
-    const once = body.once || false;
+    // Also from urlencoded bodies ('true'/'false' strings):
+    const once = body.once === true || body.once === 'true';
 
     logger.info(`Retrying process "${processId}" from chain "${chainId}" by ${requestUser(req)}`);
 
@@ -550,6 +578,12 @@ function startApi() {
     server = http.createServer(app);
     port = apiConfig.unix_socket;
     logger.info(`Starting [UNIX SOCKET] private API on ${port}${basePathMsg}`);
+    if (!normalizeTrustProxy(apiConfig.trust_proxy)) {
+      logger.warn(
+        'API: on a unix socket there is no client IP: the failed login limit is per user for all the clients. ' +
+          'Set general.api.trust_proxy if a proxy sets X-Forwarded-For.'
+      );
+    }
   } else if (apiConfig.port) {
     server = http.createServer(app);
     port = apiConfig.port;
@@ -572,3 +606,4 @@ function startApi() {
 module.exports = startApi;
 module.exports.createApp = createApp;
 module.exports.normalizeBasePath = normalizeBasePath;
+module.exports.normalizeTrustProxy = normalizeTrustProxy;

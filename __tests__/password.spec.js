@@ -1,6 +1,7 @@
 'use strict';
 
-const { hashPassword, verifyPassword, isPasswordHash } = require('../lib/password.js');
+const crypto = require('crypto');
+const { hashPassword, verifyPassword, isPasswordHash, authenticate, getDummyHash } = require('../lib/password.js');
 const LoginLimiter = require('../lib/login-limiter.js');
 
 describe('password hashes', () => {
@@ -69,5 +70,66 @@ describe('LoginLimiter', () => {
     const limiter = new LoginLimiter({ maxAttempts: 5, blockTimeMs: 1000, maxEntries: 100 });
     for (let i = 0; i < 1000; i++) limiter.fail(LoginLimiter.key('10.0.0.1', `user${i}`), i);
     expect(limiter.entries.size).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('authenticate (no user enumeration by timing)', () => {
+  let users;
+  beforeAll(async () => {
+    users = [
+      { user: 'admin', password: await hashPassword('hashed-pw') },
+      { user: 'legacy', password: 'plain-pw' }
+    ];
+    await getDummyHash();
+  });
+
+  test.each([
+    ['known user, right password', 'admin', 'hashed-pw', true],
+    ['known user, wrong password', 'admin', 'nope', false],
+    ['known user, missing password', 'admin', undefined, false],
+    ['known user, numeric password', 'admin', 0, false],
+    ['plain text user, right password', 'legacy', 'plain-pw', true],
+    ['plain text user, wrong password', 'legacy', 'nope', false],
+    ['unknown user', 'ghost', 'hashed-pw', false],
+    ['unknown user, missing password', 'ghost', undefined, false],
+    ['user that is not a string', { $ne: 1 }, 'x', false]
+  ])('%s: exactly one scrypt check', async (label, user, password, expected) => {
+    const scrypt = jest.spyOn(crypto, 'scrypt');
+    try {
+      await expect(authenticate(users, user, password)).resolves.toBe(expected);
+      expect(scrypt).toHaveBeenCalledTimes(1);
+    } finally {
+      scrypt.mockRestore();
+    }
+  });
+
+  test('without hashed passwords no scrypt check is done', async () => {
+    const scrypt = jest.spyOn(crypto, 'scrypt');
+    try {
+      await expect(authenticate([{ user: 'a', password: 'b' }], 'a', 'b')).resolves.toBe(true);
+      await expect(authenticate([{ user: 'a', password: 'b' }], 'x', 'b')).resolves.toBe(false);
+      expect(scrypt).not.toHaveBeenCalled();
+    } finally {
+      scrypt.mockRestore();
+    }
+  });
+
+  test('empty passwords are never valid', async () => {
+    await expect(authenticate([{ user: 'a', password: '' }], 'a', '')).resolves.toBe(false);
+  });
+});
+
+describe('LoginLimiter (review fixes)', () => {
+  test('keys have a fixed size whatever the user name', () => {
+    expect(LoginLimiter.key('1.2.3.4', 'x'.repeat(1e6))).toHaveLength(64);
+  });
+
+  test('a flood of other user names does not lift a block', () => {
+    const limiter = new LoginLimiter({ maxAttempts: 5, blockTimeMs: 60000, maxEntries: 100 });
+    const admin = LoginLimiter.key('1.1.1.1', 'admin');
+    for (let i = 0; i < 5; i++) limiter.fail(admin, 0);
+    for (let i = 0; i < 10000; i++) limiter.fail(LoginLimiter.key('1.1.1.1', `user${i}`), 1);
+    expect(limiter.blockedFor(admin, 2)).toBeGreaterThan(0);
+    expect(limiter.entries.size).toBeLessThanOrEqual(1000);
   });
 });

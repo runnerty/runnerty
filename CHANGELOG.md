@@ -11,7 +11,8 @@
 - **api:** errors are returned as JSON without stack traces.
 - **api:** failed logins are limited: after `general.api.login_max_attempts` failures (default 5) of the same IP and user, `POST /auth` answers `429` (with `Retry-After`) for `login_block_time` (default `15m`). `0` disables it. Failed logins are logged.
 - **api:** new `general.api.trust_proxy` (express `trust proxy`: `true`, number of proxies, IPs/subnets or `loopback`...). Behind a reverse proxy it makes the login attempts limit and the logs use the client IP; without it `X-Forwarded-For` is ignored, so it cannot be used to skip the limit. An invalid value stops the startup with a clear message.
-- **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working).
+- **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working). When hashes are used, every login attempt costs the same time whatever the user, so the response time does not reveal which users exist. Empty passwords are never valid.
+- **api:** the `POST /auth` body is limited to 10kb, and the failed login limit keeps a bounded amount of memory without letting a flood of user names lift a block. A warning is logged when requests come through a proxy (`X-Forwarded-For`) or a unix socket without `trust_proxy`.
 
 ### Features
 
@@ -25,7 +26,7 @@
 - **api:** unknown chains returned `200 {}` instead of `404` in `GET /chain` and `GET /processes`.
 - **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
 - **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
-- **api:** `POST /process/retry` ignored `once`: with `once: true` the process now runs just once, without its configured retries.
+- **api:** `POST /process/retry` ignored `once`: with `once: true` (or `"true"`) the process now runs just once, without its configured retries.
 - **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
 - **core:** when a chain ended, the other chains (running or already finished) were rescheduled and lost the input values and overwritten custom values of their execution (also used by the API to retry or end a process).
 - **core:** custom values overwritten in an execution (API `forceStart`, runnerty.io, `--custom_values`) persisted in later executions of the chain.

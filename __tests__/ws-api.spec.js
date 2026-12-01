@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const runtime = require('../lib/classes/runtime');
 const defaults = require('../lib/config/defaults.json');
 const { pick } = require('../lib/utils.js');
-const { createApp, normalizeBasePath } = require('../ws-api/ws-api.js');
+const { createApp, normalizeBasePath, normalizeTrustProxy } = require('../ws-api/ws-api.js');
 
 function makeFakePlan() {
   const calls = [];
@@ -19,6 +19,13 @@ function makeFakePlan() {
     isEnded: () => true,
     isRunning: () => false
   };
+  const erroredProc = {
+    id: 'P2',
+    name: 'Process 2',
+    status: 'error',
+    isErrored: () => true,
+    start: jest.fn(() => Promise.resolve())
+  };
   const chain = {
     id: 'C1',
     uId: 'C1_main',
@@ -26,7 +33,7 @@ function makeFakePlan() {
     status: 'running',
     internalField: 'must-not-be-exposed',
     processes: [proc],
-    getProcessById: id => (id === 'P1' ? proc : undefined)
+    getProcessById: id => ({ P1: proc, P2: erroredProc })[id]
   };
   const plan = {
     getAllChains: _pick => [pick(chain, _pick)],
@@ -38,11 +45,11 @@ function makeFakePlan() {
       calls.push(['stopChain', chainId, uniqueId]);
     }
   };
-  return { plan, calls };
+  return { plan, calls, erroredProc };
 }
 
 async function startApi(apiOverrides = {}) {
-  const { plan, calls } = makeFakePlan();
+  const { plan, calls, erroredProc } = makeFakePlan();
   runtime.plan = plan;
   const apiConfig = Object.assign(JSON.parse(JSON.stringify(defaults.general.api)), {
     users: [{ user: 'admin', password: 'pw' }],
@@ -93,6 +100,7 @@ async function startApi(apiOverrides = {}) {
 
   return {
     calls,
+    erroredProc,
     request,
     login,
     close: () => new Promise(resolve => server.close(resolve))
@@ -407,5 +415,78 @@ describe('API - trust_proxy', () => {
       expect(validate({ port: 3456, trust_proxy })).toBe(true);
     }
     expect(validate({ port: 3456, trust_proxy: { a: 1 } })).toBe(false);
+  });
+});
+
+describe('API - review fixes', () => {
+  const logger = require('../lib/logger.js');
+
+  test('the login body is limited to 10kb', async () => {
+    const api = await startApi();
+    try {
+      const res = await api.request('POST', '/auth', { body: { user: 'x'.repeat(20000), password: 'y' } });
+      expect(res.status).toBe(413);
+      expect(res.json.message).toBeDefined();
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('POST /process/retry: once is only true for true or "true"', async () => {
+    const api = await startApi();
+    try {
+      const token = await api.login();
+      const retry = once =>
+        api.request('POST', '/process/retry', { token, body: { chainId: 'C1', processId: 'P2', once } });
+      await retry('false');
+      await retry(true);
+      await retry('true');
+      await retry(undefined);
+      expect(api.erroredProc.start.mock.calls).toEqual([
+        [true, false],
+        [true, true],
+        [true, true],
+        [true, false]
+      ]);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('X-Forwarded-For without trust_proxy logs a warning once', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const api = await startApi();
+    try {
+      await api.request('GET', '/health', { headers: { 'X-Forwarded-For': '1.1.1.1' } });
+      await api.request('GET', '/health', { headers: { 'X-Forwarded-For': '2.2.2.2' } });
+      const proxyWarnings = warn.mock.calls.filter(([msg]) => String(msg).includes('X-Forwarded-For'));
+      expect(proxyWarnings).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+      await api.close();
+    }
+  });
+
+  test('trust_proxy and login_max_attempts given as strings (interpolated config)', async () => {
+    expect(normalizeTrustProxy('1')).toBe(1);
+    expect(normalizeTrustProxy('true')).toBe(true);
+    expect(normalizeTrustProxy('false')).toBe(false);
+    expect(normalizeTrustProxy('')).toBe(false);
+    expect(normalizeTrustProxy('loopback')).toBe('loopback');
+    expect(normalizeTrustProxy(['loopback'])).toEqual(['loopback']);
+
+    const api = await startApi({ trust_proxy: 'loopback', login_max_attempts: '2' });
+    try {
+      const fail = () =>
+        api.request('POST', '/auth', {
+          body: { user: 'admin', password: 'wrong' },
+          headers: { 'X-Forwarded-For': '9.9.9.9' }
+        });
+      await fail();
+      await fail();
+      expect((await fail()).status).toBe(429);
+    } finally {
+      await api.close();
+    }
   });
 });

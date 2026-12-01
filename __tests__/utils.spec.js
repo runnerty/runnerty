@@ -174,7 +174,8 @@ describe('checkCalendarReferences function', () => {
       { id: 'OK', triggers: [{ id: 'schedule', calendars: { disallow: 'holidays' } }] },
       { id: 'TYPO', triggers: [{ id: 'schedule', calendars: { allow: 'workdays', disallow: 'holydays' } }] },
       { id: 'DISABLED', disable: true, triggers: [{ id: 'schedule', calendars: { allow: 'nope' } }] },
-      { id: 'NO_TRIGGERS' }
+      { id: 'NO_TRIGGERS' },
+      { id: 'INTERPOLATED', triggers: [{ id: 'schedule', calendars: { disallow: '@GV(HOLIDAYS_CALENDAR)' } }] }
     ];
     expect(utils.checkCalendarReferences(chains)).toEqual([
       { chain: 'TYPO', trigger: 'schedule', type: 'allow', name: 'workdays' },
