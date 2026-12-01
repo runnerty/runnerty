@@ -102,7 +102,8 @@ describe('calendars', () => {
     await utils.loadCalendars(path.join(__dirname, 'end2end', 'config.json'));
 
     expect(runtime.calendars.holidays).toBeDefined();
-    expect(runtime.calendars['festivos-2026']).toBeUndefined();
+    // Also available by file name, as in previous versions:
+    expect(runtime.calendars['festivos-2026']).toBe(runtime.calendars.holidays);
     await expect(utils.checkCalendar({ disallow: 'holidays' }, christmas)).resolves.toBe(false);
     await expect(utils.checkCalendar({ disallow: 'holidays' }, otherDay)).resolves.toBe(true);
     await expect(utils.checkCalendar({ allow: 'holidays' }, christmas)).resolves.toBe(true);
@@ -123,6 +124,20 @@ describe('calendars', () => {
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
+  });
+
+  it('an unreachable URL calendar does not stop the startup', async () => {
+    const server = http.createServer();
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    await new Promise(resolve => server.close(resolve));
+
+    runtime.config = {
+      general: { calendars: { offline: `http://127.0.0.1:${port}/x.ics`, holidays: icsPath } }
+    };
+    await expect(utils.loadCalendars(path.join(__dirname, 'end2end', 'config.json'))).resolves.toBeUndefined();
+    expect(runtime.calendars.offline).toBeUndefined();
+    expect(runtime.calendars.holidays).toBeDefined();
   });
 });
 

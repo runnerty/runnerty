@@ -36,6 +36,13 @@ describe('Core (in-process plan)', () => {
     await runtime.plan.startChain('CV', 'CV_main', [], { KV: 'OVERWRITTEN' });
     expect(chain.processes[0].msg_output).toBe('OVERWRITTEN');
 
+    // The values of the last execution survive other chains ending (API retry/end of a process):
+    await runtime.plan.startChain('INPUT_A', 'INPUT_A_main');
+    expect(chain.custom_values).toEqual({ KV: 'OVERWRITTEN' });
+    await chain.processes[0].start(true);
+    expect(chain.processes[0].msg_output).toBe('OVERWRITTEN');
+
+    // A new execution without overwritten values uses the plan values again:
     await runtime.plan.startChain('CV', 'CV_main', [], undefined);
     expect(chain.processes[0].msg_output).toBe('DEFAULT');
     expect(chain.custom_values).toEqual({ KV: 'DEFAULT' });

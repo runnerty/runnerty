@@ -18,7 +18,7 @@
 - **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
 - **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
 - **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
-- **core:** when a chain ended, the chains still running were rescheduled and lost their input values and overwritten custom values.
+- **core:** when a chain ended, the other chains (running or already finished) were rescheduled and lost the input values and overwritten custom values of their execution (also used by the API to retry or end a process).
 - **core:** custom values overwritten in an execution (API `forceStart`, runnerty.io, `--custom_values`) persisted in later executions of the chain.
 - **core:** parallel iterable chains stored promises in the parent process child chains, breaking its status and `stop`.
 - **core:** `process.end(false)` / `process.error(false, false)` still sent notifications and wrote the output.
@@ -27,7 +27,7 @@
 - **queues:** a chain that failed to start blocked its queue forever.
 - **config:** config, plan and chain files no longer need write permissions (read-only volumes).
 - **config:** remote (URL) config and plan files were never loaded, and basic auth credentials were not sent.
-- **calendars:** calendars from `general.calendars` were registered by file name instead of the configured name, and URL calendars were never loaded.
+- **calendars:** calendars from `general.calendars` are registered with the configured name (the file name keeps working as an alias). URL calendars were never loaded; now they are, and an unreachable URL is logged without stopping the startup.
 - **notifiers:** a notifier type missing from the modules path caused an infinite loop.
 - **cli:** fatal errors (missing config, unknown forced chain...) exited with code 0; `-f UNKNOWN --end` never exited.
 - **cli:** `--end` now exits with code 1 if a forced chain ends with error, and waits correctly for chains with retries.
@@ -45,7 +45,7 @@
 
 - **lint:** ESLint migrated to flat config (`eslint.config.js`). Babel parser removed.
 - **ci:** workflow runs on `main` with Node 22 and 24.
-- **engines:** Node `>=22.12.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+).
+- **engines:** Node `>=22.13.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+, and the updated ones load ES modules with `require()`).
 - **dependencies:** minor/patch updates (axios 1.21, express 4.22, ajv 8.20, helmet 8.3, lodash 4.18, morgan 1.12, socket.io-client 4.8.4, winston 3.19, among others).
 - **dependencies:** major updates: commander 15, cron-parser 5, node-ical 0.27, better-ajv-errors 3, dotenv 18, npm-package-arg 13; dev: jest 30, eslint 10.
 - **dependencies:** removed `colors` (pinned to 1.4.0 after the sabotaged 1.4.1), `chalk` and `boxen`: the CLI uses Node's `util.styleText`, which also disables colors when the output is not a terminal.
