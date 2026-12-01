@@ -51,3 +51,77 @@ describe('loadConfigSection function', () => {
     });
   });
 });
+
+describe('loadRemoteFile function', () => {
+  const http = require('http');
+  let server;
+  let baseUrl;
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const expected = 'Basic ' + Buffer.from('user:secret').toString('base64');
+      if (req.url === '/private.json' && req.headers.authorization !== expected) {
+        res.writeHead(401);
+        return res.end();
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"general":{"queues":{"refreshInterval":10}}}');
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  });
+  afterAll(() => new Promise(resolve => server.close(resolve)));
+
+  it('returns the remote content as text', async () => {
+    const content = await utils.loadRemoteFile(`${baseUrl}/public.json`);
+    expect(typeof content).toBe('string');
+    expect(JSON.parse(content).general.queues.refreshInterval).toBe(10);
+  });
+
+  it('sends basic auth credentials', async () => {
+    const content = await utils.loadRemoteFile(`${baseUrl}/private.json`, 'user', 'secret');
+    expect(JSON.parse(content).general).toBeDefined();
+  });
+
+  it('rejects with wrong credentials', async () => {
+    await expect(utils.loadRemoteFile(`${baseUrl}/private.json`, 'user', 'wrong')).rejects.toThrow('401');
+  });
+});
+
+describe('calendars', () => {
+  const fs = require('fs');
+  const http = require('http');
+  const path = require('path');
+  const runtime = require('../lib/classes/runtime');
+  const icsPath = path.join(__dirname, 'end2end', 'calendars', 'festivos-2026.ics');
+  const christmas = new Date(2026, 11, 25, 10, 0, 0);
+  const otherDay = new Date(2026, 11, 22, 10, 0, 0);
+
+  it('registers each calendar with its configured name', async () => {
+    runtime.config = { general: { calendars: { holidays: icsPath } } };
+    await utils.loadCalendars(path.join(__dirname, 'end2end', 'config.json'));
+
+    expect(runtime.calendars.holidays).toBeDefined();
+    expect(runtime.calendars['festivos-2026']).toBeUndefined();
+    await expect(utils.checkCalendar({ disallow: 'holidays' }, christmas)).resolves.toBe(false);
+    await expect(utils.checkCalendar({ disallow: 'holidays' }, otherDay)).resolves.toBe(true);
+    await expect(utils.checkCalendar({ allow: 'holidays' }, christmas)).resolves.toBe(true);
+  });
+
+  it('loads calendars from a URL', async () => {
+    const server = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/calendar' });
+      res.end(fs.readFileSync(icsPath));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/holidays.ics`;
+      runtime.config = { general: { calendars: { remote_holidays: url } } };
+      await utils.loadCalendars(path.join(__dirname, 'end2end', 'config.json'));
+
+      await expect(utils.checkCalendar({ disallow: 'remote_holidays' }, christmas)).resolves.toBe(false);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+});

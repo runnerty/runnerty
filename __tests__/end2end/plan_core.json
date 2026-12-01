@@ -1,0 +1,75 @@
+{
+  "$schema": "https://raw.githubusercontent.com/runnerty/schemas/master/schemas/3.5/plan.json",
+  "chains": [
+    {
+      "id": "CV",
+      "name": "Custom values",
+      "custom_values": { "KV": "DEFAULT" },
+      "processes": [
+        {
+          "id": "CV1",
+          "name": "Echo custom value",
+          "exec": { "id": "shell_default", "command": "printf @GV(KV)" }
+        }
+      ]
+    },
+    {
+      "id": "INPUT_A",
+      "name": "Short chain",
+      "processes": [
+        {
+          "id": "A1",
+          "name": "A1",
+          "exec": { "id": "shell_default", "command": "printf a" }
+        }
+      ]
+    },
+    {
+      "id": "INPUT_B",
+      "name": "Chain with input",
+      "input": [{ "MYVAL": "f" }],
+      "processes": [
+        {
+          "id": "B1",
+          "name": "B1",
+          "exec": { "id": "shell_default", "command": "sleep 1" }
+        },
+        {
+          "id": "B2",
+          "name": "B2",
+          "depends_process": ["B1"],
+          "exec": { "id": "shell_default", "command": "printf @GV(MYVAL)" }
+        }
+      ]
+    },
+    {
+      "id": "PAR_LAUNCHER",
+      "name": "Parallel launcher",
+      "processes": [
+        {
+          "id": "L1",
+          "name": "L1",
+          "exec": {
+            "id": "iterable_default",
+            "objects": [{ "N": "1" }, { "N": "2" }, { "N": "3" }]
+          },
+          "output_iterable": "PROCESS_EXEC_DATA_OUTPUT"
+        }
+      ]
+    },
+    {
+      "id": "PAR_CHILD",
+      "name": "Parallel iterable child",
+      "iterable": "parallel",
+      "input": [{ "N": "N" }],
+      "depends_chains": { "chain_id": "PAR_LAUNCHER", "process_id": "L1" },
+      "processes": [
+        {
+          "id": "P1",
+          "name": "P1",
+          "exec": { "id": "shell_default", "command": "printf @GV(N)" }
+        }
+      ]
+    }
+  ]
+}

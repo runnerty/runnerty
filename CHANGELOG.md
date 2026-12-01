@@ -18,6 +18,28 @@
 - **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
 - **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
 - **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
+- **core:** when a chain ended, the chains still running were rescheduled and lost their input values and overwritten custom values.
+- **core:** custom values overwritten in an execution (API `forceStart`, runnerty.io, `--custom_values`) persisted in later executions of the chain.
+- **core:** parallel iterable chains stored promises in the parent process child chains, breaking its status and `stop`.
+- **core:** `process.end(false)` / `process.error(false, false)` still sent notifications and wrote the output.
+- **core:** numeric `depends_process` comparisons truncated decimals (`1.5 $gt 1.2` was false).
+- **core:** `input_values` given as a JSON string were ignored.
+- **queues:** a chain that failed to start blocked its queue forever.
+- **config:** config, plan and chain files no longer need write permissions (read-only volumes).
+- **config:** remote (URL) config and plan files were never loaded, and basic auth credentials were not sent.
+- **calendars:** calendars from `general.calendars` were registered by file name instead of the configured name, and URL calendars were never loaded.
+- **notifiers:** a notifier type missing from the modules path caused an infinite loop.
+- **cli:** fatal errors (missing config, unknown forced chain...) exited with code 0; `-f UNKNOWN --end` never exited.
+- **cli:** `--end` now exits with code 1 if a forced chain ends with error, and waits correctly for chains with retries.
+- **cli:** `migrate-cron` tried to run the project after migrating it.
+- **cli:** `new` and `add` failed with paths containing spaces.
+- **runnerty.io:** each reconnection started a new health check loop.
+- **process:** `SIGTERM` is now handled like `SIGINT` (waits for running chains; a second signal forces the exit).
+- **logs:** several debug/error messages were logged character by character.
+
+### Removed
+
+- **cli:** `--memorylimit` code (the option was never declared and it rewrote the global npm `runnerty` binary).
 
 ### Maintenance
 
