@@ -1,5 +1,100 @@
 # Runnerty ChangeLog
 
+# [3.6.0](pending release)
+
+### Upgrade notes
+
+Most of the changes below are bug and security fixes. Before upgrading, check these points:
+
+- **Node.js 22.13 or later is required.** Node 18 and 20 are end-of-life, and several updated dependencies need Node 22. With an older Node, runnerty exits on startup with a message showing the required version.
+- **API secret.** The placeholder `YOUR_SECRET` is no longer accepted. Set `general.api.secret`; without it a random secret is used and the tokens are not valid after a restart. Tokens signed with `YOUR_SECRET` are rejected.
+- **API passwords.** Empty passwords are no longer valid. Plain text passwords still work, with a warning on startup: hash them with `runnerty hash-password`.
+- **API TLS.** With `ssl` enabled, `key` and `cert` are required: runnerty no longer falls back to plain HTTP.
+- **Exit codes.** Fatal errors exit with code 1 (it was 0). With `--end`, the exit code is 1 if a forced chain ends with error, and runnerty waits for every iteration of an iterable chain.
+- **Overwritten custom values** (API `forceStart`, `--custom_values`, runnerty.io) only apply to that execution; they no longer stay for the next ones.
+- **Trigger servers** (`general.servers`): each server only requires its own authentication and only serves its own endpoints.
+- **Calendars:** recurring events are applied on every occurrence, and the end of an event is exclusive.
+- **Interpreter** (`@runnerty/interpreter-core` 3.1.3): `@ADD` adds its arguments instead of joining them (`@ADD(2,3)` was `"023"`), and values can reference other values.
+- **CLI:** the legacy short flags (`-fp`, `-fd`, `-fpd`, `-en`, `-sg`, `-ws`) keep working; the help shows the long options.
+
+### Security
+
+- **api:** requests with an invalid body (e.g. malformed JSON) could skip the JWT check and reach the routes. Authentication is now checked before parsing the body and errors never fall through to the routes.
+- **api:** the placeholder secret `YOUR_SECRET` is no longer accepted. If `general.api.secret` is not set, a random secret is generated on startup (tokens are not valid after a restart).
+- **api:** `token_expiration_time` (seconds) is now applied to the issued tokens.
+- **api:** credentials are compared in constant time.
+- **api:** errors are returned as JSON without stack traces.
+- **api / servers:** with `ssl` enabled but without `key` or `cert`, the API and the trigger servers started on plain HTTP. They now refuse to start, before opening any port.
+- **api:** failed logins are limited: after `general.api.login_max_attempts` failures (default 5) of the same IP and user, `POST /auth` answers `429` (with `Retry-After`) for `login_block_time` (default `15m`). `0` disables it. Failed logins are logged.
+- **api:** new `general.api.trust_proxy` (express `trust proxy`: `true`, number of proxies, IPs/subnets or `loopback`...). Behind a reverse proxy it makes the login attempts limit and the logs use the client IP; without it `X-Forwarded-For` is ignored, so it cannot be used to skip the limit. An invalid value stops the startup with a clear message.
+- **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working). When hashes are used, every login attempt costs the same time whatever the user, so the response time does not reveal which users exist. Empty passwords are never valid.
+- **api:** the `POST /auth` body is limited to 10kb, and the failed login limit keeps a bounded amount of memory without letting a flood of user names lift a block. Attempts are counted before the password is checked, so a burst of parallel requests cannot exceed the limit. A warning is logged when requests come through a proxy (`X-Forwarded-For`) or a unix socket without `trust_proxy`.
+
+### Features
+
+- **calendars:** on startup, calendars referenced by triggers (`calendars.allow` / `calendars.disallow`) that are not loaded are reported (the trigger ignores them, so a typo went unnoticed).
+- **cli:** `runnerty hash-password` prints a scrypt hash for `general.api.users` (hidden prompt, or stdin: `printf '%s' "$PASSWORD" | runnerty hash-password`).
+
+### Bug Fixes
+
+- **api:** `POST /auth` and `GET /health` only worked without a token when `basePath` was `/runnerty`. They now follow the configured `basePath`.
+- **api:** `GET /process/:chainId/:uniqueId/:processId` always failed with 500.
+- **api:** unknown chains returned `200 {}` instead of `404` in `GET /chain` and `GET /processes`.
+- **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
+- **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
+- **api:** `POST /process/retry` ignored `once`: with `once: true` (or `"true"`) the process now runs just once, without its configured retries.
+- **api:** `POST /process/end` continued the chain when `continueChain` was the string `"false"` (form bodies).
+- **api:** `login_max_attempts` can be set from an environment variable (`@ENV(...)`).
+- **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
+- **core:** when a chain ended, the other chains (running or already finished) were rescheduled and lost the input values and overwritten custom values of their execution (also used by the API to retry or end a process).
+- **core:** the `input` of a chain was built with the custom values resolved in the previous execution, so a forced execution leaked its values into the next one. The context of each execution is now built from scratch.
+- **core:** custom values overwritten in an execution (API `forceStart`, runnerty.io, `--custom_values`) persisted in later executions of the chain.
+- **core:** parallel iterable chains stored promises in the parent process child chains, breaking its status and `stop`.
+- **core:** `process.end(false)` / `process.error(false, false)` still sent notifications and wrote the output.
+- **core:** numeric `depends_process` comparisons truncated decimals (`1.5 $gt 1.2` was false).
+- **core:** `input_values` given as a JSON string were ignored.
+- **queues:** a chain that failed to start blocked its queue forever.
+- **config:** config, plan and chain files no longer need write permissions (read-only volumes).
+- **config:** remote (URL) config and plan files were never loaded, and basic auth credentials were not sent.
+- **config:** in a remote config the expressions of `defaults` were evaluated once when loading; they are now kept for each execution, as in a local config.
+- **plan:** in a remote plan, `chain_path` references are resolved against the URL of the plan (they were looked up on the local disk), and its credentials are only sent to the same origin.
+- **calendars:** calendars from `general.calendars` are registered with the configured name (the file name keeps working as an alias). URL calendars were never loaded; now they are, and an unreachable URL is logged without stopping the startup.
+- **calendars:** recurring events (`RRULE`, with `EXDATE`) are now applied on every occurrence (only the first one counted), and the end of an event is exclusive, as in iCalendar (a chain scheduled exactly at the end of an event now runs).
+- **servers:** all `general.servers` shared one express app: the authentication of a server applied to the others (a server with `apikey` also required the `users` of another one) and every endpoint answered on every port. Each server now has its own app. Two `unix_socket` servers were rejected as duplicated, the api key is compared in constant time and errors are answered as JSON.
+- **notifiers:** a notifier type missing from the modules path caused an infinite loop.
+- **cli:** fatal errors (missing config, unknown forced chain...) exited with code 0; `-f UNKNOWN --end` never exited.
+- **cli:** `--end` now exits with code 1 if a forced chain ends with error, and waits correctly for chains with retries.
+- **cli:** `--end` with a forced iterable chain exited (with code 0) when the first iteration finished. It now waits for every iteration and its exit code reflects all of them.
+- **cli:** `migrate-cron` tried to run the project after migrating it.
+- **cli:** `new` and `add` failed with paths containing spaces.
+- **runnerty.io:** each reconnection started a new health check loop.
+- **cli:** `Runnerty stopped.` was printed after any CLI command (`new`, `add`...), not only when the orchestrator was running.
+- **process:** `SIGTERM` is now handled like `SIGINT` (waits for running chains; a second signal forces the exit).
+- **logs:** several debug/error messages were logged character by character.
+- **core:** a failing notification could leave a process or a chain stuck (a process never settled; a chain did not start its dependent chains). Notification errors are now logged and never interrupt the execution.
+- **plan:** an invalid plan file reported `[object Object]` instead of the validation error.
+
+### Removed
+
+- **cli:** `--memorylimit` code (the option was never declared and it rewrote the global npm `runnerty` binary).
+
+### Maintenance
+
+- **lint:** ESLint migrated to flat config (`eslint.config.js`). Babel parser removed.
+- **lint:** technical debt cleaned up and the ESLint recommended rules enforced as errors (no warnings left): `Object.hasOwn`, no rethrowing `try/catch`, errors keep their `cause`, no `async` promise executors.
+- **ci:** workflow runs on `main` with Node 22 and 24.
+- **tests:** end-to-end tests against a live instance, observed through the API: scheduled triggers, calendars, server triggers, timeouts, `chain_path`, output filter/order and shutdown.
+- **engines:** Node `>=22.13.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+, and the updated ones load ES modules with `require()`).
+- **dependencies:** minor/patch updates (axios 1.21, express 4.22, ajv 8.20, helmet 8.3, lodash 4.18, morgan 1.12, socket.io-client 4.8.4, winston 3.19, among others).
+- **dependencies:** `@runnerty/interpreter-core` 3.1.3 and `@runnerty/module-core` 3.1.4 (security updates and bug fixes): `npm audit` reports no vulnerabilities.
+- **dependencies:** major updates: commander 15, cron-parser 5, node-ical 0.27, better-ajv-errors 3, dotenv 18, npm-package-arg 13; dev: jest 30, eslint 10.
+- **dependencies:** removed `colors` (pinned to 1.4.0 after the sabotaged 1.4.1), `chalk` and `boxen`: the CLI uses Node's `util.styleText`, which also disables colors when the output is not a terminal.
+- **cli:** the legacy multi-letter short flags (`-fp`, `-fd`, `-fpd`, `-en`, `-sg`, `-ws`) keep working, although commander no longer supports them: they are translated to their long option. The help now shows the long options.
+- **cli:** the Node version check runs synchronously before anything else and exits with code 1.
+- **package:** only `index.js`, `lib/`, `ws-api/` and the docs are published (test logs and repository config were included). Removed the non-existent `bin` directory and unused dev dependencies.
+
+<a name="3.6.0"></a>
+
 # [3.5.0](08/10/2024)
 
 ### Features

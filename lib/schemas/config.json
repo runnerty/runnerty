@@ -83,6 +83,24 @@
                     "token_expiration_time": {
                       "type": "number"
                     },
+                    "trust_proxy": {
+                      "description": "Proxies trusted to set X-Forwarded-For (express 'trust proxy'): true, number of hops, IP/subnet or list of them, 'loopback'...",
+                      "anyOf": [
+                        { "type": "boolean" },
+                        { "type": "integer", "minimum": 0 },
+                        { "type": "string" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    },
+                    "login_max_attempts": {
+                      "type": ["integer", "string"],
+                      "minimum": 0,
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit. A string is accepted for interpolated values (@ENV...)."
+                    },
+                    "login_block_time": {
+                      "type": ["string", "integer"],
+                      "description": "Block time and counting window of failed logins, e.g. \"15m\" (ms format) or milliseconds."
+                    },
                     "log_display_level": {
                       "type": "string",
                       "pattern": "(combined|common|dev|short|tiny|silent)"
@@ -156,6 +174,24 @@
                     "token_expiration_time": {
                       "type": "number"
                     },
+                    "trust_proxy": {
+                      "description": "Proxies trusted to set X-Forwarded-For (express 'trust proxy'): true, number of hops, IP/subnet or list of them, 'loopback'...",
+                      "anyOf": [
+                        { "type": "boolean" },
+                        { "type": "integer", "minimum": 0 },
+                        { "type": "string" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    },
+                    "login_max_attempts": {
+                      "type": ["integer", "string"],
+                      "minimum": 0,
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit. A string is accepted for interpolated values (@ENV...)."
+                    },
+                    "login_block_time": {
+                      "type": ["string", "integer"],
+                      "description": "Block time and counting window of failed logins, e.g. \"15m\" (ms format) or milliseconds."
+                    },
                     "log_display_level": {
                       "type": "string",
                       "pattern": "(combined|common|dev|short|tiny|silent)"
@@ -226,6 +262,24 @@
                     },
                     "token_expiration_time": {
                       "type": "number"
+                    },
+                    "trust_proxy": {
+                      "description": "Proxies trusted to set X-Forwarded-For (express 'trust proxy'): true, number of hops, IP/subnet or list of them, 'loopback'...",
+                      "anyOf": [
+                        { "type": "boolean" },
+                        { "type": "integer", "minimum": 0 },
+                        { "type": "string" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    },
+                    "login_max_attempts": {
+                      "type": ["integer", "string"],
+                      "minimum": 0,
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit. A string is accepted for interpolated values (@ENV...)."
+                    },
+                    "login_block_time": {
+                      "type": ["string", "integer"],
+                      "description": "Block time and counting window of failed logins, e.g. \"15m\" (ms format) or milliseconds."
                     },
                     "log_display_level": {
                       "type": "string",

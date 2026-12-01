@@ -18,6 +18,8 @@ Install and configure it in a few minutes to manage the processes that you alrea
 
 ## Installation
 
+Requires Node.js 22.13 or later.
+
 ```bash
 npm install -g runnerty
 ```
@@ -28,7 +30,7 @@ Want to know more? have a look at the documentation [here](http://docs.runnerty.
 
 ## Contributors
 
-Contributors are more than welcome. If you want to help please have a look to the [contributing guide](https://github.com/runnerty/runnerty/blob/master/CONTRIBUTING.md)
+Contributors are more than welcome. If you want to help please have a look to the [contributing guide](https://github.com/runnerty/runnerty/blob/main/CONTRIBUTING.md)
 
 ## Sponsors
 
@@ -41,4 +43,3 @@ Contributors are more than welcome. If you want to help please have a look to th
 [downloads-image]: https://img.shields.io/npm/dm/runnerty.svg
 [npm-url]: https://www.npmjs.com/package/runnerty
 [npm-image]: https://img.shields.io/npm/v/runnerty.svg
-[david-badge]: https://david-dm.org/runnerty/runnerty.svg

@@ -35,9 +35,11 @@ https://plnkr.co or similar
 <!-- Operating system, IDE, package manager, HTTP server, ... -->
 
 - **Runnerty version:** 3.0.0
+
 <!-- Check whether this is still an issue in the most recent Runnerty version -->
 
 - **Operation system:**
+
 <!-- All OS where this could be reproduced -->
 
 - **Node version:** `node --version` =
