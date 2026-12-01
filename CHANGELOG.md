@@ -86,6 +86,7 @@ Most of the changes below are bug and security fixes. Before upgrading, check th
 - **tests:** end-to-end tests against a live instance, observed through the API: scheduled triggers, calendars, server triggers, timeouts, `chain_path`, output filter/order and shutdown.
 - **engines:** Node `>=22.13.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+, and the updated ones load ES modules with `require()`).
 - **dependencies:** minor/patch updates (axios 1.21, express 4.22, ajv 8.20, helmet 8.3, lodash 4.18, morgan 1.12, socket.io-client 4.8.4, winston 3.19, among others).
+- **dependencies:** `@runnerty/interpreter-core` 3.1.3 and `@runnerty/module-core` 3.1.4 (security updates and bug fixes): `npm audit` reports no vulnerabilities.
 - **dependencies:** major updates: commander 15, cron-parser 5, node-ical 0.27, better-ajv-errors 3, dotenv 18, npm-package-arg 13; dev: jest 30, eslint 10.
 - **dependencies:** removed `colors` (pinned to 1.4.0 after the sabotaged 1.4.1), `chalk` and `boxen`: the CLI uses Node's `util.styleText`, which also disables colors when the output is not a terminal.
 - **cli:** the legacy multi-letter short flags (`-fp`, `-fd`, `-fpd`, `-en`, `-sg`, `-ws`) keep working, although commander no longer supports them: they are translated to their long option. The help now shows the long options.
