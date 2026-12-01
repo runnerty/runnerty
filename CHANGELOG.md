@@ -9,6 +9,12 @@
 - **api:** `token_expiration_time` (seconds) is now applied to the issued tokens.
 - **api:** credentials are compared in constant time.
 - **api:** errors are returned as JSON without stack traces.
+- **api:** failed logins are limited: after `general.api.login_max_attempts` failures (default 5) of the same IP and user, `POST /auth` answers `429` (with `Retry-After`) for `login_block_time` (default `15m`). `0` disables it. Failed logins are logged.
+- **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working).
+
+### Features
+
+- **cli:** `runnerty hash-password` prints a scrypt hash for `general.api.users` (hidden prompt, or stdin: `printf '%s' "$PASSWORD" | runnerty hash-password`).
 
 ### Bug Fixes
 
@@ -17,6 +23,7 @@
 - **api:** unknown chains returned `200 {}` instead of `404` in `GET /chain` and `GET /processes`.
 - **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
 - **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
+- **api:** `POST /process/retry` ignored `once`: with `once: true` the process now runs just once, without its configured retries.
 - **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
 - **core:** when a chain ended, the other chains (running or already finished) were rescheduled and lost the input values and overwritten custom values of their execution (also used by the API to retry or end a process).
 - **core:** custom values overwritten in an execution (API `forceStart`, runnerty.io, `--custom_values`) persisted in later executions of the chain.
@@ -34,6 +41,7 @@
 - **cli:** `migrate-cron` tried to run the project after migrating it.
 - **cli:** `new` and `add` failed with paths containing spaces.
 - **runnerty.io:** each reconnection started a new health check loop.
+- **cli:** `Runnerty stopped.` was printed after any CLI command (`new`, `add`...), not only when the orchestrator was running.
 - **process:** `SIGTERM` is now handled like `SIGINT` (waits for running chains; a second signal forces the exit).
 - **logs:** several debug/error messages were logged character by character.
 - **core:** a process whose `on_start` notification (or any step before the executor) failed never settled, leaving its chain running forever.

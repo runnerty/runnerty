@@ -25,11 +25,11 @@ function getChain(id) {
   return runtime.plan.getChainById(id, id + '_main');
 }
 
-describe('Core (in-process plan)', () => {
-  beforeAll(async () => {
-    await init(configPath, { plan: planPath });
-  });
+beforeAll(async () => {
+  await init(configPath, { plan: planPath });
+});
 
+describe('Core (in-process plan)', () => {
   test('overwritten custom_values only apply to the execution that receives them', async () => {
     const chain = getChain('CV');
 
@@ -172,5 +172,23 @@ describe('Process.start', () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe('Process retry once (API POST /process/retry)', () => {
+  test('once ignores the configured retries; without it they are applied', async () => {
+    const chain = getChain('RETRY');
+    await runtime.plan.startChain('RETRY', 'RETRY_main');
+    const proc = chain.getProcessById('R1');
+    await waitFor(() => proc.isErrored());
+    expect(proc.retries_count).toBe(2);
+
+    await expect(proc.start(true, true)).rejects.toBeDefined();
+    expect(proc.isErrored()).toBe(true);
+    expect(proc.retries_count).toBeUndefined();
+    expect(proc.retries).toBe(2);
+
+    await expect(proc.start(true)).rejects.toBeDefined();
+    expect(proc.retries_count).toBe(2);
   });
 });

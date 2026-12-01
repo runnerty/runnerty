@@ -3,6 +3,8 @@
     "api": {
       "port": 3456,
       "limit_req": "20mb",
+      "login_max_attempts": 5,
+      "login_block_time": "15m",
       "log_display_level": "dev",
       "chainsFieldsResponse": [
         "id",

@@ -77,7 +77,7 @@ async function startApi(apiOverrides = {}) {
           } catch (err) {
             json = undefined;
           }
-          resolve({ status: res.statusCode, text: data, json });
+          resolve({ status: res.statusCode, headers: res.headers, text: data, json });
         });
       });
       req.on('error', reject);
@@ -274,5 +274,89 @@ describe('normalizeBasePath', () => {
     ['/a/b/', '/a/b']
   ])('%p -> %p', (input, expected) => {
     expect(normalizeBasePath(input)).toBe(expected);
+  });
+});
+
+describe('API - login attempts limit', () => {
+  let api;
+  beforeAll(async () => {
+    api = await startApi({ login_max_attempts: 3, login_block_time: '1m' });
+  });
+  afterAll(() => api.close());
+
+  const attempt = (user, password) => api.request('POST', '/auth', { body: { user, password } });
+
+  test('blocks a user after the configured failed attempts, even with the right password', async () => {
+    for (let i = 0; i < 3; i++) {
+      const res = await attempt('admin', 'wrong');
+      expect(res.status).toBe(200);
+      expect(res.json.success).toBe(false);
+    }
+    const blocked = await attempt('admin', 'pw');
+    expect(blocked.status).toBe(429);
+    expect(blocked.json.success).toBe(false);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  test('the block is per user', async () => {
+    const res = await attempt('nobody', 'x');
+    expect(res.status).toBe(200);
+  });
+});
+
+describe('API - login attempts limit reset and disabled', () => {
+  test('a successful login resets the failed attempts', async () => {
+    const api = await startApi({ login_max_attempts: 2 });
+    try {
+      await api.request('POST', '/auth', { body: { user: 'admin', password: 'wrong' } });
+      expect((await api.request('POST', '/auth', { body: { user: 'admin', password: 'pw' } })).json.success).toBe(true);
+      await api.request('POST', '/auth', { body: { user: 'admin', password: 'wrong' } });
+      expect((await api.request('POST', '/auth', { body: { user: 'admin', password: 'pw' } })).json.success).toBe(true);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('login_max_attempts 0 disables the limit', async () => {
+    const api = await startApi({ login_max_attempts: 0 });
+    try {
+      for (let i = 0; i < 10; i++) await api.request('POST', '/auth', { body: { user: 'admin', password: 'wrong' } });
+      expect((await api.request('POST', '/auth', { body: { user: 'admin', password: 'pw' } })).json.success).toBe(true);
+    } finally {
+      await api.close();
+    }
+  });
+});
+
+describe('API - hashed passwords', () => {
+  let api;
+  beforeAll(async () => {
+    const { hashPassword } = require('../lib/password.js');
+    api = await startApi({
+      users: [
+        { user: 'admin', password: await hashPassword('hashed-pw') },
+        { user: 'legacy', password: 'plain-pw' }
+      ]
+    });
+  });
+  afterAll(() => api.close());
+
+  test('a scrypt hash authenticates with the original password only', async () => {
+    const ok = await api.request('POST', '/auth', { body: { user: 'admin', password: 'hashed-pw' } });
+    const hashAsPassword = await api.request('POST', '/auth', { body: { user: 'admin', password: 'scrypt:x:y' } });
+    const wrong = await api.request('POST', '/auth', { body: { user: 'admin', password: 'nope' } });
+    expect(ok.json.success).toBe(true);
+    expect(hashAsPassword.json.success).toBe(false);
+    expect(wrong.json.success).toBe(false);
+  });
+
+  test('plain text passwords keep working next to hashed ones', async () => {
+    const res = await api.request('POST', '/auth', { body: { user: 'legacy', password: 'plain-pw' } });
+    expect(res.json.success).toBe(true);
+  });
+
+  test('unknown users are rejected', async () => {
+    const res = await api.request('POST', '/auth', { body: { user: 'ghost', password: 'hashed-pw' } });
+    expect(res.json.success).toBe(false);
   });
 });

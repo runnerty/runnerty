@@ -4,12 +4,17 @@
     {
       "id": "CV",
       "name": "Custom values",
-      "custom_values": { "KV": "DEFAULT" },
+      "custom_values": {
+        "KV": "DEFAULT"
+      },
       "processes": [
         {
           "id": "CV1",
           "name": "Echo custom value",
-          "exec": { "id": "shell_default", "command": "printf @GV(KV)" }
+          "exec": {
+            "id": "shell_default",
+            "command": "printf @GV(KV)"
+          }
         }
       ]
     },
@@ -20,25 +25,38 @@
         {
           "id": "A1",
           "name": "A1",
-          "exec": { "id": "shell_default", "command": "printf a" }
+          "exec": {
+            "id": "shell_default",
+            "command": "printf a"
+          }
         }
       ]
     },
     {
       "id": "INPUT_B",
       "name": "Chain with input",
-      "input": [{ "MYVAL": "f" }],
+      "input": [
+        {
+          "MYVAL": "f"
+        }
+      ],
       "processes": [
         {
           "id": "B1",
           "name": "B1",
-          "exec": { "id": "shell_default", "command": "sleep 1" }
+          "exec": {
+            "id": "shell_default",
+            "command": "sleep 1"
+          }
         },
         {
           "id": "B2",
           "name": "B2",
           "depends_process": ["B1"],
-          "exec": { "id": "shell_default", "command": "printf @GV(MYVAL)" }
+          "exec": {
+            "id": "shell_default",
+            "command": "printf @GV(MYVAL)"
+          }
         }
       ]
     },
@@ -51,7 +69,17 @@
           "name": "L1",
           "exec": {
             "id": "iterable_default",
-            "objects": [{ "N": "1" }, { "N": "2" }, { "N": "3" }]
+            "objects": [
+              {
+                "N": "1"
+              },
+              {
+                "N": "2"
+              },
+              {
+                "N": "3"
+              }
+            ]
           },
           "output_iterable": "PROCESS_EXEC_DATA_OUTPUT"
         }
@@ -61,13 +89,39 @@
       "id": "PAR_CHILD",
       "name": "Parallel iterable child",
       "iterable": "parallel",
-      "input": [{ "N": "N" }],
-      "depends_chains": { "chain_id": "PAR_LAUNCHER", "process_id": "L1" },
+      "input": [
+        {
+          "N": "N"
+        }
+      ],
+      "depends_chains": {
+        "chain_id": "PAR_LAUNCHER",
+        "process_id": "L1"
+      },
       "processes": [
         {
           "id": "P1",
           "name": "P1",
-          "exec": { "id": "shell_default", "command": "printf @GV(N)" }
+          "exec": {
+            "id": "shell_default",
+            "command": "printf @GV(N)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "RETRY",
+      "name": "Process with retries",
+      "processes": [
+        {
+          "id": "R1",
+          "name": "Always fails",
+          "retries": 2,
+          "retry_delay": "10ms",
+          "exec": {
+            "id": "shell_default",
+            "command": "exit 1"
+          }
         }
       ]
     }

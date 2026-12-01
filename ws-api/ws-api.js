@@ -13,6 +13,9 @@ const crypto = require('crypto');
 const runtime = require('../lib/classes/runtime');
 const logger = require('../lib/logger.js');
 const pick = require('../lib/utils.js').pick;
+const { verifyPassword, isPasswordHash, hashPassword, safeEqual } = require('../lib/password.js');
+const LoginLimiter = require('../lib/login-limiter.js');
+const ms = require('ms');
 const stringify = require('json-stringify-safe');
 
 // Placeholder shipped in old default configs and docs. It must never be accepted as a real secret.
@@ -39,14 +42,21 @@ function resolveSecret(apiConfig) {
   return crypto.randomBytes(32).toString('hex');
 }
 
-/**
- * Constant-time comparison of two strings (avoids leaking the password length/content through timing).
- */
-function safeEqual(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const hashA = crypto.createHash('sha256').update(a).digest();
-  const hashB = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(hashA, hashB);
+function loginLimiterFromConfig(apiConfig) {
+  const maxAttempts = apiConfig.login_max_attempts ?? 5;
+  let blockTimeMs = ms('15m');
+  if (apiConfig.login_block_time !== undefined) {
+    const parsed =
+      typeof apiConfig.login_block_time === 'number'
+        ? apiConfig.login_block_time
+        : ms(String(apiConfig.login_block_time));
+    if (parsed > 0) {
+      blockTimeMs = parsed;
+    } else {
+      logger.warn(`API: invalid general.api.login_block_time (${apiConfig.login_block_time}), using 15m.`);
+    }
+  }
+  return new LoginLimiter({ maxAttempts, blockTimeMs });
 }
 
 function requestUser(req) {
@@ -63,6 +73,9 @@ function createApp(apiConfig) {
   const basePath = normalizeBasePath(apiConfig.basePath);
   const secret = resolveSecret(apiConfig);
   const users = apiConfig.users || [];
+  const loginLimiter = loginLimiterFromConfig(apiConfig);
+  // With hashed passwords, unknown users also pay the cost of a hash check (no user enumeration by timing):
+  const dummyHash = users.some(u => isPasswordHash(u.password)) ? hashPassword(crypto.randomUUID()) : null;
 
   app.disable('x-powered-by');
 
@@ -141,26 +154,54 @@ function createApp(apiConfig) {
    *
    * Output: object
    */
-  router.post('/auth', (req, res) => {
-    const user = req.body?.user;
-    const password = req.body?.password;
+  router.post('/auth', async (req, res, next) => {
+    try {
+      const user = req.body?.user;
+      const password = req.body?.password;
 
-    if (!user) {
-      return res.json({
-        success: false,
-        message: 'Authentication failed. User not found.'
-      });
-    }
+      if (!user) {
+        return res.json({
+          success: false,
+          message: 'Authentication failed. User not found.'
+        });
+      }
 
-    // Every user is checked (no short-circuit) so the response time does not depend on the matching user.
-    let granted = false;
-    for (const up of users) {
-      const userOk = safeEqual(up.user, user);
-      const passwordOk = safeEqual(up.password, password);
-      if (userOk && passwordOk) granted = true;
-    }
+      const limiterKey = LoginLimiter.key(req.ip, user);
+      const blockedMs = loginLimiter.blockedFor(limiterKey);
+      if (blockedMs) {
+        res.set('Retry-After', String(Math.ceil(blockedMs / 1000)));
+        return res.status(429).send({
+          success: false,
+          message: 'Too many failed login attempts. Try again later.'
+        });
+      }
 
-    if (granted) {
+      // Every user name is compared (no short-circuit) so the response time does not depend on the matching user.
+      let account;
+      for (const up of users) {
+        if (safeEqual(up.user, user) && !account) account = up;
+      }
+      let granted = false;
+      if (account) {
+        granted = await verifyPassword(password, account.password);
+      } else if (dummyHash) {
+        await verifyPassword(String(password), await dummyHash);
+      }
+
+      if (!granted) {
+        loginLimiter.fail(limiterKey);
+        // User name sanitized: it comes from the request (no fake log lines).
+        const userForLog = String(user)
+          .slice(0, 64)
+          .replace(/[\r\n]/g, ' ');
+        logger.warn(`API: failed login for user "${userForLog}" from ${req.ip}`);
+        return res.json({
+          success: false,
+          message: 'Authentication failed.'
+        });
+      }
+
+      loginLimiter.reset(limiterKey);
       const signOptions = { algorithm: 'HS256' };
       if (apiConfig.token_expiration_time) {
         // Seconds
@@ -172,11 +213,8 @@ function createApp(apiConfig) {
         message: 'Run your token!',
         token: token
       });
-    } else {
-      res.json({
-        success: false,
-        message: 'Authentication failed.'
-      });
+    } catch (err) {
+      next(err);
     }
   });
 

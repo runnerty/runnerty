@@ -83,6 +83,15 @@
                     "token_expiration_time": {
                       "type": "number"
                     },
+                    "login_max_attempts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit."
+                    },
+                    "login_block_time": {
+                      "type": ["string", "integer"],
+                      "description": "Block time and counting window of failed logins, e.g. \"15m\" (ms format) or milliseconds."
+                    },
                     "log_display_level": {
                       "type": "string",
                       "pattern": "(combined|common|dev|short|tiny|silent)"
@@ -156,6 +165,15 @@
                     "token_expiration_time": {
                       "type": "number"
                     },
+                    "login_max_attempts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit."
+                    },
+                    "login_block_time": {
+                      "type": ["string", "integer"],
+                      "description": "Block time and counting window of failed logins, e.g. \"15m\" (ms format) or milliseconds."
+                    },
                     "log_display_level": {
                       "type": "string",
                       "pattern": "(combined|common|dev|short|tiny|silent)"
@@ -226,6 +244,15 @@
                     },
                     "token_expiration_time": {
                       "type": "number"
+                    },
+                    "login_max_attempts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit."
+                    },
+                    "login_block_time": {
+                      "type": ["string", "integer"],
+                      "description": "Block time and counting window of failed logins, e.g. \"15m\" (ms format) or milliseconds."
                     },
                     "log_display_level": {
                       "type": "string",

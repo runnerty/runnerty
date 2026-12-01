@@ -14,14 +14,15 @@ let tmpDir;
 let configPath;
 let planPath;
 
-function runnerty(args, timeout = 20000) {
+function runnerty(args, timeout = 20000, input) {
   const res = spawnSync(process.execPath, [index, ...args], {
     cwd: repoRoot,
     env: { ...process.env, RUNNERTY_TEST: 'true' },
     encoding: 'utf8',
-    timeout
+    timeout,
+    input
   });
-  return { status: res.status, signal: res.signal, output: `${res.stdout}${res.stderr}` };
+  return { status: res.status, signal: res.signal, stdout: res.stdout, output: `${res.stdout}${res.stderr}` };
 }
 
 beforeAll(() => {
@@ -124,5 +125,23 @@ describe('CLI options', () => {
     const res = runnerty(['-v']);
     expect(res.status).toBe(0);
     expect(res.output).toContain(require('../package.json').version);
+  });
+});
+
+describe('CLI hash-password', () => {
+  test('prints only the hash of the password read from stdin', async () => {
+    const { verifyPassword } = require('../lib/password.js');
+    const res = runnerty(['hash-password'], 20000, 'my secret\n');
+    expect(res.status).toBe(0);
+    const hash = res.stdout.trim();
+    expect(hash).toMatch(/^scrypt:/);
+    expect(hash.split('\n')).toHaveLength(1);
+    await expect(verifyPassword('my secret', hash)).resolves.toBe(true);
+  });
+
+  test('an empty password exits 1', () => {
+    const res = runnerty(['hash-password'], 20000, '');
+    expect(res.status).toBe(1);
+    expect(res.stdout.trim()).toBe('');
   });
 });
