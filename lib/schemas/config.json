@@ -93,9 +93,9 @@
                       ]
                     },
                     "login_max_attempts": {
-                      "type": "integer",
+                      "type": ["integer", "string"],
                       "minimum": 0,
-                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit."
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit. A string is accepted for interpolated values (@ENV...)."
                     },
                     "login_block_time": {
                       "type": ["string", "integer"],
@@ -184,9 +184,9 @@
                       ]
                     },
                     "login_max_attempts": {
-                      "type": "integer",
+                      "type": ["integer", "string"],
                       "minimum": 0,
-                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit."
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit. A string is accepted for interpolated values (@ENV...)."
                     },
                     "login_block_time": {
                       "type": ["string", "integer"],
@@ -273,9 +273,9 @@
                       ]
                     },
                     "login_max_attempts": {
-                      "type": "integer",
+                      "type": ["integer", "string"],
                       "minimum": 0,
-                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit."
+                      "description": "Failed logins (same IP and user) before blocking them for login_block_time. 0 disables the limit. A string is accepted for interpolated values (@ENV...)."
                     },
                     "login_block_time": {
                       "type": ["string", "integer"],

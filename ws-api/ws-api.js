@@ -479,7 +479,8 @@ function createApp(apiConfig) {
     const chainId = body.chainId;
     const uniqueId = body.uniqueId || chainId + '_main';
     const processId = body.processId;
-    const continueChain = body.continueChain || false;
+    // Also from urlencoded bodies ('true'/'false' strings):
+    const continueChain = body.continueChain === true || body.continueChain === 'true';
 
     logger.info(`Setting process "${processId}" to end, from chain "${chainId}" by ${requestUser(req)}`);
 

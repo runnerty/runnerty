@@ -26,14 +26,24 @@ function makeFakePlan() {
     isErrored: () => true,
     start: jest.fn(() => Promise.resolve())
   };
+  const stoppedProc = {
+    id: 'P3',
+    name: 'Process 3',
+    status: 'stop',
+    isEnded: () => false,
+    isRunning: () => false,
+    end: jest.fn(() => Promise.resolve())
+  };
+  const startProcesses = jest.fn(() => Promise.resolve());
   const chain = {
     id: 'C1',
+    startProcesses,
     uId: 'C1_main',
     name: 'Chain 1',
     status: 'running',
     internalField: 'must-not-be-exposed',
     processes: [proc],
-    getProcessById: id => ({ P1: proc, P2: erroredProc })[id]
+    getProcessById: id => ({ P1: proc, P2: erroredProc, P3: stoppedProc })[id]
   };
   const plan = {
     getAllChains: _pick => [pick(chain, _pick)],
@@ -45,11 +55,11 @@ function makeFakePlan() {
       calls.push(['stopChain', chainId, uniqueId]);
     }
   };
-  return { plan, calls, erroredProc };
+  return { plan, calls, erroredProc, startProcesses };
 }
 
 async function startApi(apiOverrides = {}) {
-  const { plan, calls, erroredProc } = makeFakePlan();
+  const { plan, calls, erroredProc, startProcesses } = makeFakePlan();
   runtime.plan = plan;
   const apiConfig = Object.assign(JSON.parse(JSON.stringify(defaults.general.api)), {
     users: [{ user: 'admin', password: 'pw' }],
@@ -101,6 +111,7 @@ async function startApi(apiOverrides = {}) {
   return {
     calls,
     erroredProc,
+    startProcesses,
     request,
     login,
     close: () => new Promise(resolve => server.close(resolve))
@@ -506,6 +517,71 @@ describe('API - review fixes', () => {
       await fail();
       await fail();
       expect((await fail()).status).toBe(429);
+    } finally {
+      await api.close();
+    }
+  });
+});
+
+describe('API - options through the config loader', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const utils = require('../lib/utils.js');
+
+  test('login_max_attempts can come from an environment variable', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runnerty-api-config-'));
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        general: {
+          modulesPath: path.join(__dirname, 'end2end'),
+          api: {
+            port: 3456,
+            users: [{ user: 'admin', password: 'pw' }],
+            log_display_level: 'silent',
+            login_max_attempts: '@ENV(RUNNERTY_TEST_LOGIN_ATTEMPTS)'
+          }
+        },
+        triggers: [],
+        executors: [],
+        notifiers: [],
+        global_values: []
+      })
+    );
+    process.env.RUNNERTY_TEST_LOGIN_ATTEMPTS = '2';
+    let api;
+    try {
+      const config = await utils.loadGeneralConfig(configPath);
+      expect(config.general.api.login_max_attempts).toBe('2');
+
+      api = await startApi(config.general.api);
+      const fail = () => api.request('POST', '/auth', { body: { user: 'admin', password: 'wrong' } });
+      await fail();
+      await fail();
+      expect((await fail()).status).toBe(429);
+    } finally {
+      delete process.env.RUNNERTY_TEST_LOGIN_ATTEMPTS;
+      if (api) await api.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('API - continueChain', () => {
+  test('POST /process/end only continues the chain for true or "true"', async () => {
+    const api = await startApi();
+    try {
+      const token = await api.login();
+      const end = continueChain =>
+        api.request('POST', '/process/end', { token, body: { chainId: 'C1', processId: 'P3', continueChain } });
+      expect((await end('false')).status).toBe(200);
+      expect((await end(false)).status).toBe(200);
+      expect(api.startProcesses).not.toHaveBeenCalled();
+      await end('true');
+      await end(true);
+      expect(api.startProcesses).toHaveBeenCalledTimes(2);
     } finally {
       await api.close();
     }

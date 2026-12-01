@@ -123,7 +123,12 @@ describe('Process end/error options', () => {
 
 describe('Process.start', () => {
   function makeProcess(exec) {
-    const proc = new Process({ id: 'P', name: 'P', exec, chain: { uId: 'C_main', custom_values: {} } });
+    const proc = new Process({
+      id: 'P',
+      name: 'P',
+      exec,
+      chain: { uId: 'C_main', custom_values: {}, chainValues: {} }
+    });
     jest.spyOn(proc, 'notificate').mockResolvedValue();
     jest.spyOn(proc, 'historicize').mockImplementation(() => {});
     jest.spyOn(proc, 'error').mockResolvedValue();
@@ -157,16 +162,24 @@ describe('Process.start', () => {
   });
 
   test('a failing notification is logged and does not stop the process', async () => {
-    const restore = withExecutor('fake', resolve => resolve());
+    const logger = require('../lib/logger.js');
+    const executed = jest.fn(resolve => resolve());
+    const restore = withExecutor('fake', executed);
+    const notifier = { notificate: jest.fn(() => Promise.reject(new Error('notifier down'))) };
+    const log = jest.spyOn(logger, 'log').mockImplementation(() => {});
     try {
       const proc = makeProcess({ id: 'shell_default' });
       proc.notificate.mockRestore();
-      proc.notifications = {
-        on_start: [{ notificate: () => Promise.reject(new Error('notifier down')) }]
-      };
+      proc.notifications = { on_start: [notifier] };
       jest.spyOn(proc, 'loadExecutorConfig').mockResolvedValue({ type: 'fake' });
+
       await expect(proc.start()).resolves.toBeUndefined();
+
+      expect(notifier.notificate).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith('error', expect.stringContaining('notifier down'));
+      expect(executed).toHaveBeenCalledTimes(1);
     } finally {
+      log.mockRestore();
       restore();
     }
   });

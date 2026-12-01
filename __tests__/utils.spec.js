@@ -183,3 +183,98 @@ describe('checkCalendarReferences function', () => {
     ]);
   });
 });
+
+describe('calendars: recurring events and event limits', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const runtime = require('../lib/classes/runtime');
+  let dir;
+
+  // Local dates, as the calendars are evaluated in the time zone of the server.
+  const at = (day, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute, 0);
+  const stamp = date =>
+    `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}T` +
+    `${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}00`;
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runnerty-cal-'));
+    const event = lines => ['BEGIN:VEVENT', 'DTSTAMP:20260101T000000Z', ...lines, 'END:VEVENT'];
+    const calendar = (name, ...events) =>
+      fs.writeFileSync(
+        path.join(dir, `${name}.ics`),
+        ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//runnerty//tests//EN', ...events.flat(), 'END:VCALENDAR', ''].join(
+          '\n'
+        )
+      );
+
+    // All-day event repeated 3 days (1, 2 and 3 of December), except the 2nd:
+    calendar(
+      'daily',
+      event(['UID:daily@test', 'DTSTART;VALUE=DATE:20261201', 'DTEND;VALUE=DATE:20261202', 'RRULE:FREQ=DAILY;COUNT=3'])
+    );
+    calendar(
+      'daily_exdate',
+      event([
+        'UID:exdate@test',
+        'DTSTART;VALUE=DATE:20261201',
+        'DTEND;VALUE=DATE:20261202',
+        'RRULE:FREQ=DAILY;COUNT=3',
+        'EXDATE;VALUE=DATE:20261202'
+      ])
+    );
+    // Maintenance window from 22:00 to 23:00, every week (10 and 17 of December):
+    calendar(
+      'window',
+      event([
+        'UID:window@test',
+        `DTSTART:${stamp(at(10, 22))}`,
+        `DTEND:${stamp(at(10, 23))}`,
+        'RRULE:FREQ=WEEKLY;COUNT=2'
+      ])
+    );
+    // Single all-day event (the 20th):
+    calendar('single', event(['UID:single@test', 'DTSTART;VALUE=DATE:20261220', 'DTEND;VALUE=DATE:20261221']));
+
+    runtime.config = { general: { calendarsFolder: dir } };
+    await utils.loadCalendars(path.join(dir, 'config.json'));
+  });
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const blocked = (calendar, date) => utils.checkCalendar({ disallow: calendar }, date).then(run => !run);
+
+  it('every occurrence of a recurring all-day event counts', async () => {
+    expect(await blocked('daily', at(1))).toBe(true);
+    expect(await blocked('daily', at(2))).toBe(true);
+    expect(await blocked('daily', at(3, 23, 59))).toBe(true);
+    expect(await blocked('daily', at(4, 0, 0))).toBe(false);
+    expect(await blocked('daily', new Date(2026, 10, 30, 23, 59))).toBe(false);
+  });
+
+  it('excluded dates (EXDATE) do not count', async () => {
+    expect(await blocked('daily_exdate', at(1))).toBe(true);
+    expect(await blocked('daily_exdate', at(2))).toBe(false);
+    expect(await blocked('daily_exdate', at(3))).toBe(true);
+  });
+
+  it('recurring timed events: inside the window only, and the end is exclusive', async () => {
+    expect(await blocked('window', at(10, 22, 0))).toBe(true);
+    expect(await blocked('window', at(10, 22, 30))).toBe(true);
+    expect(await blocked('window', at(10, 23, 0))).toBe(false);
+    expect(await blocked('window', at(10, 21, 59))).toBe(false);
+    expect(await blocked('window', at(17, 22, 30))).toBe(true);
+    expect(await blocked('window', at(24, 22, 30))).toBe(false);
+  });
+
+  it('single events: the end is exclusive', async () => {
+    expect(await blocked('single', at(20, 0, 0))).toBe(true);
+    expect(await blocked('single', at(20, 23, 59))).toBe(true);
+    expect(await blocked('single', at(21, 0, 0))).toBe(false);
+    expect(await blocked('single', at(19, 23, 59))).toBe(false);
+  });
+
+  it('allow calendars use the same rules', async () => {
+    await expect(utils.checkCalendar({ allow: 'daily' }, at(2))).resolves.toBe(true);
+    await expect(utils.checkCalendar({ allow: 'daily' }, at(4))).resolves.toBe(false);
+  });
+});
