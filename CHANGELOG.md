@@ -10,6 +10,7 @@
 - **api:** credentials are compared in constant time.
 - **api:** errors are returned as JSON without stack traces.
 - **api:** failed logins are limited: after `general.api.login_max_attempts` failures (default 5) of the same IP and user, `POST /auth` answers `429` (with `Retry-After`) for `login_block_time` (default `15m`). `0` disables it. Failed logins are logged.
+- **api:** new `general.api.trust_proxy` (express `trust proxy`: `true`, number of proxies, IPs/subnets or `loopback`...). Behind a reverse proxy it makes the login attempts limit and the logs use the client IP; without it `X-Forwarded-For` is ignored, so it cannot be used to skip the limit. An invalid value stops the startup with a clear message.
 - **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working).
 
 ### Features

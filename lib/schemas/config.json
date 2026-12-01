@@ -83,6 +83,15 @@
                     "token_expiration_time": {
                       "type": "number"
                     },
+                    "trust_proxy": {
+                      "description": "Proxies trusted to set X-Forwarded-For (express 'trust proxy'): true, number of hops, IP/subnet or list of them, 'loopback'...",
+                      "anyOf": [
+                        { "type": "boolean" },
+                        { "type": "integer", "minimum": 0 },
+                        { "type": "string" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    },
                     "login_max_attempts": {
                       "type": "integer",
                       "minimum": 0,
@@ -165,6 +174,15 @@
                     "token_expiration_time": {
                       "type": "number"
                     },
+                    "trust_proxy": {
+                      "description": "Proxies trusted to set X-Forwarded-For (express 'trust proxy'): true, number of hops, IP/subnet or list of them, 'loopback'...",
+                      "anyOf": [
+                        { "type": "boolean" },
+                        { "type": "integer", "minimum": 0 },
+                        { "type": "string" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
+                    },
                     "login_max_attempts": {
                       "type": "integer",
                       "minimum": 0,
@@ -244,6 +262,15 @@
                     },
                     "token_expiration_time": {
                       "type": "number"
+                    },
+                    "trust_proxy": {
+                      "description": "Proxies trusted to set X-Forwarded-For (express 'trust proxy'): true, number of hops, IP/subnet or list of them, 'loopback'...",
+                      "anyOf": [
+                        { "type": "boolean" },
+                        { "type": "integer", "minimum": 0 },
+                        { "type": "string" },
+                        { "type": "array", "items": { "type": "string" } }
+                      ]
                     },
                     "login_max_attempts": {
                       "type": "integer",

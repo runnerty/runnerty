@@ -59,6 +59,28 @@ function loginLimiterFromConfig(apiConfig) {
   return new LoginLimiter({ maxAttempts, blockTimeMs });
 }
 
+/**
+ * general.api.trust_proxy -> express 'trust proxy': which proxies are trusted to set X-Forwarded-For,
+ * so req.ip (login attempts limit, logs) is the client IP and not the proxy IP.
+ * Accepts true, a number of hops, IPs/subnets ('10.0.0.1', '10.0.0.0/8') or names ('loopback', 'uniquelocal').
+ */
+function applyTrustProxy(app, trustProxy) {
+  if (trustProxy === undefined || trustProxy === false) return;
+  try {
+    app.set('trust proxy', trustProxy);
+  } catch (err) {
+    throw new Error(`API: invalid general.api.trust_proxy (${JSON.stringify(trustProxy)}): ${err.message}`, {
+      cause: err
+    });
+  }
+  if (trustProxy === true) {
+    logger.warn(
+      'API: trust_proxy is true, any X-Forwarded-For header is trusted. Use the number of proxies or their IPs if ' +
+        'clients can reach the API directly.'
+    );
+  }
+}
+
 function requestUser(req) {
   return req.auth?.user;
 }
@@ -78,6 +100,7 @@ function createApp(apiConfig) {
   const dummyHash = users.some(u => isPasswordHash(u.password)) ? hashPassword(crypto.randomUUID()) : null;
 
   app.disable('x-powered-by');
+  applyTrustProxy(app, apiConfig.trust_proxy);
 
   app.use((req, res, next) => {
     res.header('Content-Type', 'application/json');

@@ -53,9 +53,9 @@ async function startApi(apiOverrides = {}) {
   await new Promise(resolve => server.once('listening', resolve));
   const { port } = server.address();
 
-  function request(method, path, { token, body, rawBody } = {}) {
+  function request(method, path, { token, body, rawBody, headers: extraHeaders } = {}) {
     return new Promise((resolve, reject) => {
-      const headers = {};
+      const headers = { ...extraHeaders };
       let payload;
       if (rawBody !== undefined) {
         payload = rawBody;
@@ -358,5 +358,54 @@ describe('API - hashed passwords', () => {
   test('unknown users are rejected', async () => {
     const res = await api.request('POST', '/auth', { body: { user: 'ghost', password: 'hashed-pw' } });
     expect(res.json.success).toBe(false);
+  });
+});
+
+describe('API - trust_proxy', () => {
+  const fail = (api, ip) =>
+    api.request('POST', '/auth', { body: { user: 'admin', password: 'wrong' }, headers: { 'X-Forwarded-For': ip } });
+  const login = (api, ip) =>
+    api.request('POST', '/auth', { body: { user: 'admin', password: 'pw' }, headers: { 'X-Forwarded-For': ip } });
+
+  test('without trust_proxy, X-Forwarded-For cannot be used to skip the limit', async () => {
+    const api = await startApi({ login_max_attempts: 2 });
+    try {
+      await fail(api, '1.1.1.1');
+      await fail(api, '2.2.2.2');
+      expect((await login(api, '3.3.3.3')).status).toBe(429);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('with a trusted proxy, each client IP has its own limit', async () => {
+    const api = await startApi({ login_max_attempts: 2, trust_proxy: 'loopback' });
+    try {
+      await fail(api, '1.1.1.1');
+      await fail(api, '1.1.1.1');
+      expect((await login(api, '1.1.1.1')).status).toBe(429);
+      const other = await login(api, '2.2.2.2');
+      expect(other.status).toBe(200);
+      expect(other.json.success).toBe(true);
+    } finally {
+      await api.close();
+    }
+  });
+
+  test('an invalid trust_proxy value fails with a clear message', () => {
+    expect(() => createApp({ ...defaults.general.api, users: [], trust_proxy: 'not an ip' })).toThrow(
+      'invalid general.api.trust_proxy'
+    );
+  });
+
+  test('the config schema accepts the documented values', () => {
+    const Ajv = require('ajv').default;
+    const ajv = new Ajv({ strict: false, allowUnionTypes: true });
+    const apiSchema = require('../lib/schemas/config.json').properties.config.properties.general.properties.api;
+    const validate = ajv.compile(apiSchema);
+    for (const trust_proxy of [true, 1, 'loopback', '10.0.0.0/8', ['loopback', '10.0.0.1']]) {
+      expect(validate({ port: 3456, trust_proxy })).toBe(true);
+    }
+    expect(validate({ port: 3456, trust_proxy: { a: 1 } })).toBe(false);
   });
 });
