@@ -1,6 +1,6 @@
 # Runnerty ChangeLog
 
-# [3.6.0](pending release)
+# [3.6.0](01/12/2026)
 
 ### Upgrade notes
 
