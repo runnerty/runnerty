@@ -1,6 +1,21 @@
 # Runnerty ChangeLog
 
-# Unreleased
+# [3.6.0](pending release)
+
+### Upgrade notes
+
+Most of the changes below are bug and security fixes. Before upgrading, check these points:
+
+- **Node.js 22.13 or later is required.** Node 18 and 20 are end-of-life, and several updated dependencies need Node 22. With an older Node, runnerty exits on startup with a message showing the required version.
+- **API secret.** The placeholder `YOUR_SECRET` is no longer accepted. Set `general.api.secret`; without it a random secret is used and the tokens are not valid after a restart. Tokens signed with `YOUR_SECRET` are rejected.
+- **API passwords.** Empty passwords are no longer valid. Plain text passwords still work, with a warning on startup: hash them with `runnerty hash-password`.
+- **API TLS.** With `ssl` enabled, `key` and `cert` are required: runnerty no longer falls back to plain HTTP.
+- **Exit codes.** Fatal errors exit with code 1 (it was 0). With `--end`, the exit code is 1 if a forced chain ends with error, and runnerty waits for every iteration of an iterable chain.
+- **Overwritten custom values** (API `forceStart`, `--custom_values`, runnerty.io) only apply to that execution; they no longer stay for the next ones.
+- **Trigger servers** (`general.servers`): each server only requires its own authentication and only serves its own endpoints.
+- **Calendars:** recurring events are applied on every occurrence, and the end of an event is exclusive.
+- **Interpreter** (`@runnerty/interpreter-core` 3.1.3): `@ADD` adds its arguments instead of joining them (`@ADD(2,3)` was `"023"`), and values can reference other values.
+- **CLI:** the legacy short flags (`-fp`, `-fd`, `-fpd`, `-en`, `-sg`, `-ws`) keep working; the help shows the long options.
 
 ### Security
 
@@ -76,6 +91,8 @@
 - **cli:** the legacy multi-letter short flags (`-fp`, `-fd`, `-fpd`, `-en`, `-sg`, `-ws`) keep working, although commander no longer supports them: they are translated to their long option. The help now shows the long options.
 - **cli:** the Node version check runs synchronously before anything else and exits with code 1.
 - **package:** only `index.js`, `lib/`, `ws-api/` and the docs are published (test logs and repository config were included). Removed the non-existent `bin` directory and unused dev dependencies.
+
+<a name="3.6.0"></a>
 
 # [3.5.0](08/10/2024)
 
