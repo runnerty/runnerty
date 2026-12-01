@@ -1,15 +1,22 @@
 const exec = require('./test_src/exec.js');
 jest.setTimeout(80000);
 
+// Error messages of the shell differ between systems (bash on macOS, dash and GNU coreutils on Linux):
+// "/bin/sh: lol: command not found" / "/bin/sh: 1: lol: not found",
+// "expr: syntax error" / "expr: syntax error: missing argument after '/'". Applied to both sides.
+function normalizeShellMessages(flatText) {
+  return flatText
+    .replace(/\/bin\/sh:\d+:/g, '/bin/sh:')
+    .replace(/(command)?notfound/g, 'notfound')
+    .replace(/Permissiondenied/g, 'notfound')
+    .replace(/:missingargumentafter.\/./g, '');
+}
+
 function flatOutput(output) {
-  return output
-    .replace(/(\r\n\t|\n|\r\t| )/gm, '')
-    .replace('/bin/sh:1:', '/bin/sh:')
-    .replace('Permissiondenied', 'commandnotfound')
-    .replace(':missingargumentafter‘/’', '');
+  return normalizeShellMessages(output.replace(/(\r\n\t|\n|\r\t| )/gm, ''));
 }
 function flatSuccessOutput(successOutput) {
-  return successOutput.replace(/(\r\n\t|\n|\r\t| )/gm, '').replace(':missingargumentafter‘/’', '');
+  return normalizeShellMessages(successOutput.replace(/(\r\n\t|\n|\r\t| )/gm, ''));
 }
 
 describe('Queues', () => {
