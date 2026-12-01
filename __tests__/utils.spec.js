@@ -164,3 +164,21 @@ describe('consoleAjvErrors function', () => {
     }
   });
 });
+
+describe('checkCalendarReferences function', () => {
+  const runtime = require('../lib/classes/runtime');
+
+  it('reports the calendars referenced by triggers that are not loaded', () => {
+    runtime.calendars = { holidays: {} };
+    const chains = [
+      { id: 'OK', triggers: [{ id: 'schedule', calendars: { disallow: 'holidays' } }] },
+      { id: 'TYPO', triggers: [{ id: 'schedule', calendars: { allow: 'workdays', disallow: 'holydays' } }] },
+      { id: 'DISABLED', disable: true, triggers: [{ id: 'schedule', calendars: { allow: 'nope' } }] },
+      { id: 'NO_TRIGGERS' }
+    ];
+    expect(utils.checkCalendarReferences(chains)).toEqual([
+      { chain: 'TYPO', trigger: 'schedule', type: 'allow', name: 'workdays' },
+      { chain: 'TYPO', trigger: 'schedule', type: 'disallow', name: 'holydays' }
+    ]);
+  });
+});

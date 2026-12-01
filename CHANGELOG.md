@@ -15,6 +15,7 @@
 
 ### Features
 
+- **calendars:** on startup, calendars referenced by triggers (`calendars.allow` / `calendars.disallow`) that are not loaded are reported (the trigger ignores them, so a typo went unnoticed).
 - **cli:** `runnerty hash-password` prints a scrypt hash for `general.api.users` (hidden prompt, or stdin: `printf '%s' "$PASSWORD" | runnerty hash-password`).
 
 ### Bug Fixes
@@ -36,6 +37,7 @@
 - **config:** config, plan and chain files no longer need write permissions (read-only volumes).
 - **config:** remote (URL) config and plan files were never loaded, and basic auth credentials were not sent.
 - **calendars:** calendars from `general.calendars` are registered with the configured name (the file name keeps working as an alias). URL calendars were never loaded; now they are, and an unreachable URL is logged without stopping the startup.
+- **servers:** all `general.servers` shared one express app: the authentication of a server applied to the others (a server with `apikey` also required the `users` of another one) and every endpoint answered on every port. Each server now has its own app. Two `unix_socket` servers were rejected as duplicated, the api key is compared in constant time and errors are answered as JSON.
 - **notifiers:** a notifier type missing from the modules path caused an infinite loop.
 - **cli:** fatal errors (missing config, unknown forced chain...) exited with code 0; `-f UNKNOWN --end` never exited.
 - **cli:** `--end` now exits with code 1 if a forced chain ends with error, and waits correctly for chains with retries.
