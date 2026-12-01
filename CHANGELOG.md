@@ -9,6 +9,7 @@
 - **api:** `token_expiration_time` (seconds) is now applied to the issued tokens.
 - **api:** credentials are compared in constant time.
 - **api:** errors are returned as JSON without stack traces.
+- **api / servers:** with `ssl` enabled but without `key` or `cert`, the API and the trigger servers started on plain HTTP. They now refuse to start, before opening any port.
 - **api:** failed logins are limited: after `general.api.login_max_attempts` failures (default 5) of the same IP and user, `POST /auth` answers `429` (with `Retry-After`) for `login_block_time` (default `15m`). `0` disables it. Failed logins are logged.
 - **api:** new `general.api.trust_proxy` (express `trust proxy`: `true`, number of proxies, IPs/subnets or `loopback`...). Behind a reverse proxy it makes the login attempts limit and the logs use the client IP; without it `X-Forwarded-For` is ignored, so it cannot be used to skip the limit. An invalid value stops the startup with a clear message.
 - **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working). When hashes are used, every login attempt costs the same time whatever the user, so the response time does not reveal which users exist. Empty passwords are never valid.
@@ -27,8 +28,11 @@
 - **api:** `POST /process/retry|end|kill` ignored the default `uniqueId` (`<chainId>_main`) and the user in the logs was always `undefined`.
 - **api:** `POST /process/end` with `continueChain` failed when restarting the chain processes.
 - **api:** `POST /process/retry` ignored `once`: with `once: true` (or `"true"`) the process now runs just once, without its configured retries.
+- **api:** `POST /process/end` continued the chain when `continueChain` was the string `"false"` (form bodies).
+- **api:** `login_max_attempts` can be set from an environment variable (`@ENV(...)`).
 - **core:** forced executions (`-f`) without `-fd` threw a `TypeError` when a process with dependent chains ended.
 - **core:** when a chain ended, the other chains (running or already finished) were rescheduled and lost the input values and overwritten custom values of their execution (also used by the API to retry or end a process).
+- **core:** the `input` of a chain was built with the custom values resolved in the previous execution, so a forced execution leaked its values into the next one. The context of each execution is now built from scratch.
 - **core:** custom values overwritten in an execution (API `forceStart`, runnerty.io, `--custom_values`) persisted in later executions of the chain.
 - **core:** parallel iterable chains stored promises in the parent process child chains, breaking its status and `stop`.
 - **core:** `process.end(false)` / `process.error(false, false)` still sent notifications and wrote the output.
@@ -37,11 +41,15 @@
 - **queues:** a chain that failed to start blocked its queue forever.
 - **config:** config, plan and chain files no longer need write permissions (read-only volumes).
 - **config:** remote (URL) config and plan files were never loaded, and basic auth credentials were not sent.
+- **config:** in a remote config the expressions of `defaults` were evaluated once when loading; they are now kept for each execution, as in a local config.
+- **plan:** in a remote plan, `chain_path` references are resolved against the URL of the plan (they were looked up on the local disk), and its credentials are only sent to the same origin.
 - **calendars:** calendars from `general.calendars` are registered with the configured name (the file name keeps working as an alias). URL calendars were never loaded; now they are, and an unreachable URL is logged without stopping the startup.
+- **calendars:** recurring events (`RRULE`, with `EXDATE`) are now applied on every occurrence (only the first one counted), and the end of an event is exclusive, as in iCalendar (a chain scheduled exactly at the end of an event now runs).
 - **servers:** all `general.servers` shared one express app: the authentication of a server applied to the others (a server with `apikey` also required the `users` of another one) and every endpoint answered on every port. Each server now has its own app. Two `unix_socket` servers were rejected as duplicated, the api key is compared in constant time and errors are answered as JSON.
 - **notifiers:** a notifier type missing from the modules path caused an infinite loop.
 - **cli:** fatal errors (missing config, unknown forced chain...) exited with code 0; `-f UNKNOWN --end` never exited.
 - **cli:** `--end` now exits with code 1 if a forced chain ends with error, and waits correctly for chains with retries.
+- **cli:** `--end` with a forced iterable chain exited (with code 0) when the first iteration finished. It now waits for every iteration and its exit code reflects all of them.
 - **cli:** `migrate-cron` tried to run the project after migrating it.
 - **cli:** `new` and `add` failed with paths containing spaces.
 - **runnerty.io:** each reconnection started a new health check loop.
