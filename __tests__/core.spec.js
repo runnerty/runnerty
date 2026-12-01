@@ -142,10 +142,27 @@ describe('Process.start', () => {
     expect(proc.error).toHaveBeenCalledTimes(1);
   });
 
+  test('a failing notification is logged and does not stop the process', async () => {
+    const restore = withExecutor('fake', resolve => resolve());
+    try {
+      const proc = makeProcess({ id: 'shell_default' });
+      proc.notificate.mockRestore();
+      proc.notifications = {
+        on_start: [{ notificate: () => Promise.reject(new Error('notifier down')) }]
+      };
+      jest.spyOn(proc, 'loadExecutorConfig').mockResolvedValue({ type: 'fake' });
+      await expect(proc.start()).resolves.toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+
   test('a failure before the execution rejects instead of hanging', async () => {
     const proc = makeProcess({ id: 'shell_default' });
-    proc.notificate.mockRejectedValue(new Error('notifier down'));
-    await expect(proc.start()).rejects.toThrow('notifier down');
+    proc.historicize.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    await expect(proc.start()).rejects.toThrow('boom');
   });
 
   test('the executor settles the execution (the start does not call error() again)', async () => {
@@ -190,5 +207,23 @@ describe('Process retry once (API POST /process/retry)', () => {
 
     await expect(proc.start(true)).rejects.toBeDefined();
     expect(proc.retries_count).toBe(2);
+  });
+});
+
+describe('Chain notifications', () => {
+  test('a failing notification does not interrupt the end of the chain', async () => {
+    const chain = getChain('CV');
+    const notifications = chain.notifications;
+    chain.notifications = { on_end: [{ notificate: () => Promise.reject(new Error('notifier down')) }] };
+    const startDependents = jest.spyOn(chain, 'startChainsDependients');
+    try {
+      await runtime.plan.startChain('CV', 'CV_main');
+      expect(chain.status).toBe('end');
+      // The steps after the notification are done (the chains that depend on this one are started):
+      expect(startDependents).toHaveBeenCalledTimes(1);
+    } finally {
+      startDependents.mockRestore();
+      chain.notifications = notifications;
+    }
   });
 });

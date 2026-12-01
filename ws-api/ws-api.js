@@ -65,11 +65,6 @@ function loginLimiterFromConfig(apiConfig) {
 }
 
 /**
- * general.api.trust_proxy -> express 'trust proxy': which proxies are trusted to set X-Forwarded-For,
- * so req.ip (login attempts limit, logs) is the client IP and not the proxy IP.
- * Accepts true, a number of hops, IPs/subnets ('10.0.0.1', '10.0.0.0/8') or names ('loopback', 'uniquelocal').
- */
-/**
  * Values may come as strings from interpolated config (e.g. "@ENV(TRUST_PROXY)" -> "1"): "true"/"false" and numbers
  * are converted, other strings are IPs, subnets or names.
  */
@@ -82,6 +77,12 @@ function normalizeTrustProxy(trustProxy) {
   return value;
 }
 
+/**
+ * general.api.trust_proxy -> express 'trust proxy': which proxies are trusted to set X-Forwarded-For,
+ * so req.ip (login attempts limit, logs) is the client IP and not the proxy IP.
+ * Accepts true, a number of hops, IPs/subnets ('10.0.0.1', '10.0.0.0/8') or names ('loopback', 'uniquelocal').
+ * @returns {boolean} Whether a proxy is trusted.
+ */
 function applyTrustProxy(app, configured) {
   const trustProxy = normalizeTrustProxy(configured);
   if (trustProxy === undefined || trustProxy === false) return false;
@@ -236,10 +237,12 @@ function createApp(apiConfig) {
         });
       }
 
+      // The attempt is counted before checking the password: the check is asynchronous (scrypt), and counting it
+      // afterwards would let a burst of parallel requests try many passwords before the first failure is recorded.
+      loginLimiter.fail(limiterKey);
       const granted = await authenticate(users, user, password);
 
       if (!granted) {
-        loginLimiter.fail(limiterKey);
         // User name sanitized: it comes from the request (no fake log lines).
         const userForLog = String(user)
           .slice(0, 64)

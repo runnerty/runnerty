@@ -12,7 +12,7 @@
 - **api:** failed logins are limited: after `general.api.login_max_attempts` failures (default 5) of the same IP and user, `POST /auth` answers `429` (with `Retry-After`) for `login_block_time` (default `15m`). `0` disables it. Failed logins are logged.
 - **api:** new `general.api.trust_proxy` (express `trust proxy`: `true`, number of proxies, IPs/subnets or `loopback`...). Behind a reverse proxy it makes the login attempts limit and the logs use the client IP; without it `X-Forwarded-For` is ignored, so it cannot be used to skip the limit. An invalid value stops the startup with a clear message.
 - **api:** user passwords can be stored as scrypt hashes instead of plain text: generate them with `runnerty hash-password` (plain text passwords keep working). When hashes are used, every login attempt costs the same time whatever the user, so the response time does not reveal which users exist. Empty passwords are never valid.
-- **api:** the `POST /auth` body is limited to 10kb, and the failed login limit keeps a bounded amount of memory without letting a flood of user names lift a block. A warning is logged when requests come through a proxy (`X-Forwarded-For`) or a unix socket without `trust_proxy`.
+- **api:** the `POST /auth` body is limited to 10kb, and the failed login limit keeps a bounded amount of memory without letting a flood of user names lift a block. Attempts are counted before the password is checked, so a burst of parallel requests cannot exceed the limit. A warning is logged when requests come through a proxy (`X-Forwarded-For`) or a unix socket without `trust_proxy`.
 
 ### Features
 
@@ -48,7 +48,7 @@
 - **cli:** `Runnerty stopped.` was printed after any CLI command (`new`, `add`...), not only when the orchestrator was running.
 - **process:** `SIGTERM` is now handled like `SIGINT` (waits for running chains; a second signal forces the exit).
 - **logs:** several debug/error messages were logged character by character.
-- **core:** a process whose `on_start` notification (or any step before the executor) failed never settled, leaving its chain running forever.
+- **core:** a failing notification could leave a process or a chain stuck (a process never settled; a chain did not start its dependent chains). Notification errors are now logged and never interrupt the execution.
 - **plan:** an invalid plan file reported `[object Object]` instead of the validation error.
 
 ### Removed

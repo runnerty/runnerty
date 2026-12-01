@@ -336,6 +336,27 @@ describe('API - login attempts limit reset and disabled', () => {
   });
 });
 
+describe('API - login attempts limit with parallel requests', () => {
+  test('a burst of parallel logins cannot try more passwords than the limit', async () => {
+    const { hashPassword } = require('../lib/password.js');
+    const api = await startApi({
+      login_max_attempts: 5,
+      users: [{ user: 'admin', password: await hashPassword('right') }]
+    });
+    try {
+      const attempts = Array.from({ length: 30 }, (_, i) =>
+        api.request('POST', '/auth', { body: { user: 'admin', password: i === 20 ? 'right' : `guess${i}` } })
+      );
+      const results = await Promise.all(attempts);
+      expect(results.filter(res => res.status === 200)).toHaveLength(5);
+      expect(results.filter(res => res.status === 429)).toHaveLength(25);
+      expect(results.some(res => res.json.success)).toBe(false);
+    } finally {
+      await api.close();
+    }
+  });
+});
+
 describe('API - hashed passwords', () => {
   let api;
   beforeAll(async () => {
