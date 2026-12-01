@@ -165,6 +165,52 @@
           }
         }
       ]
+    },
+    {
+      "id": "STOP_PARENT",
+      "name": "STOP_PARENT",
+      "processes": [
+        {
+          "id": "L",
+          "name": "L",
+          "exec": {
+            "id": "iterable_default",
+            "objects": [
+              {
+                "N": "1"
+              },
+              {
+                "N": "2"
+              }
+            ]
+          },
+          "output_iterable": "PROCESS_EXEC_DATA_OUTPUT"
+        }
+      ]
+    },
+    {
+      "id": "STOP_CHILD",
+      "name": "STOP_CHILD",
+      "iterable": "parallel",
+      "input": [
+        {
+          "N": "N"
+        }
+      ],
+      "depends_chains": {
+        "chain_id": "STOP_PARENT",
+        "process_id": "L"
+      },
+      "processes": [
+        {
+          "id": "SLOW",
+          "name": "SLOW",
+          "exec": {
+            "id": "shell_default",
+            "command": "sleep 3"
+          }
+        }
+      ]
     }
   ]
 }

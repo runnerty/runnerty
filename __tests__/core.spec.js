@@ -271,3 +271,23 @@ describe('Chain notifications', () => {
     }
   });
 });
+
+describe('Stopping a chain', () => {
+  test('an explicit stop also stops the chains started by its finished processes', async () => {
+    const parent = getChain('STOP_PARENT');
+    runtime.plan.startChain('STOP_PARENT', 'STOP_PARENT_main');
+    const launcher = parent.getProcessById('L');
+    await waitFor(
+      () => (launcher.childs_chains || []).length === 2 && launcher.childs_chains.every(c => c.isRunning())
+    );
+    expect(launcher.isEnded()).toBe(true);
+
+    runtime.plan.stopChain('STOP_PARENT', 'STOP_PARENT_main');
+
+    await waitFor(() => launcher.childs_chains.every(c => !c.isRunning()), 2000);
+    for (const child of launcher.childs_chains) {
+      expect(child.status).toBe('stop');
+      expect(child.processes[0].isRunning()).toBe(false);
+    }
+  });
+});
