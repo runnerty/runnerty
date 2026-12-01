@@ -45,6 +45,9 @@
 
 - **lint:** ESLint migrated to flat config (`eslint.config.js`). Babel parser removed.
 - **ci:** workflow runs on `main` with Node 22 and 24.
+- **engines:** Node `>=22.12.0` is required (Node 18 and 20 are end-of-life; several dependencies already required Node 18+).
+- **dependencies:** minor/patch updates (axios 1.21, express 4.22, ajv 8.20, helmet 8.3, lodash 4.18, morgan 1.12, socket.io-client 4.8.4, winston 3.19, among others).
+- **package:** only `index.js`, `lib/`, `ws-api/` and the docs are published (test logs and repository config were included). Removed the non-existent `bin` directory and unused dev dependencies.
 
 # [3.5.0](08/10/2024)
 
