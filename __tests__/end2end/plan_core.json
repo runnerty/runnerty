@@ -146,6 +146,25 @@
           }
         }
       ]
+    },
+    {
+      "id": "DERIVED",
+      "name": "Custom values that reference other values",
+      "custom_values": {
+        "ENV": "prod",
+        "FILE": "/data/@GV(ENV)/out.csv",
+        "LABEL": "@GV(FILE) [@GV(ENV)]"
+      },
+      "processes": [
+        {
+          "id": "P",
+          "name": "P",
+          "exec": {
+            "id": "shell_default",
+            "command": "echo @GV(LABEL)"
+          }
+        }
+      ]
     }
   ]
 }

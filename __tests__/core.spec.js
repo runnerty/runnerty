@@ -62,6 +62,23 @@ describe('Core (in-process plan)', () => {
     expect(output()).toBe('THIRD');
   });
 
+  // References between values are resolved by @runnerty/interpreter-core 3.1.3 or later.
+  const interpreterVersion = require('@runnerty/interpreter-core/package.json').version;
+  const resolvesReferences = require('semver').gte(interpreterVersion, '3.1.3');
+
+  (resolvesReferences ? test : test.skip)('custom values can reference other custom values', async () => {
+    const chain = getChain('DERIVED');
+    await runtime.plan.startChain('DERIVED', 'DERIVED_main', [], undefined);
+    expect(chain.custom_values_resolved).toMatchObject({
+      FILE: '/data/prod/out.csv',
+      LABEL: '/data/prod/out.csv [prod]'
+    });
+    expect(chain.processes[0].msg_output.trim()).toBe('/data/prod/out.csv [prod]');
+
+    await runtime.plan.startChain('DERIVED', 'DERIVED_main', [], { ENV: 'dev' });
+    expect(chain.processes[0].msg_output.trim()).toBe('/data/dev/out.csv [dev]');
+  });
+
   test('a running chain keeps its input when another chain ends', async () => {
     const chainB = getChain('INPUT_B');
     const runB = runtime.plan.startChain('INPUT_B', 'INPUT_B_main', [{ f: 'REAL' }]);
